@@ -19,8 +19,8 @@ Set `VITE_PRIVY_APP_ID` in `.env.local` to enable sign-in. Add the browser origi
 
 ## Current coverage
 
-- TradeXYZ on Hyperliquid and QFEX supply settled hourly history for the configured equity symbols. The server requires data across the selected window before ranking a pair. The initial query cap is 30 days.
-- The Radar and Create Bot menus contain the ten intended venues. Venue status shows unavailable data separately. Landing charts and tickers contain labeled illustrative values.
+- Funding Radar connects to Lighter, TradeXYZ on Hyperliquid, Ondo, RISEx, Arcus, QFEX and Bullet for native history. Radar ranks pairs with a complete selected window of up to 30 days. Asset listings vary by venue.
+- For Reya, TxFlow and Decibel, set the optional server-side `LORIS_API_KEY` for access to the Loris settlement endpoint. Reya and TxFlow can also report current rates separately. Landing charts and tickers contain labeled illustrative values.
 - The fee preview uses 3 bps on four assumed fills at the entered notional per leg. Exchange fees, depth-based execution costs, credentials, live execution, and live positions are pending.
 - `frontend/` contains the React app and public brand assets. `backend/` contains the funding API. Shared project commands and environment configuration live at the repository root.
 - Logo source URLs are tracked in `frontend/src/brands.json`. Product UI rules are in `DESIGN.md`.
