@@ -50,5 +50,93 @@
   "txflow": {
     "file": "/brands/txflow.png",
     "source": "https://txflow.com/images/logo.png"
+  },
+  "ADA": {
+    "file": "/brands/ADA.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/ada.png"
+  },
+  "ALGO": {
+    "file": "/brands/ALGO.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/algo.png"
+  },
+  "ATOM": {
+    "file": "/brands/ATOM.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/atom.png"
+  },
+  "AVAX": {
+    "file": "/brands/AVAX.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/avax.png"
+  },
+  "BAT": {
+    "file": "/brands/BAT.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/bat.png"
+  },
+  "BCH": {
+    "file": "/brands/BCH.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/bch.png"
+  },
+  "BNB": {
+    "file": "/brands/BNB.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/bnb.png"
+  },
+  "DOGE": {
+    "file": "/brands/DOGE.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/doge.png"
+  },
+  "DOT": {
+    "file": "/brands/DOT.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/dot.png"
+  },
+  "ETC": {
+    "file": "/brands/ETC.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/etc.png"
+  },
+  "FIL": {
+    "file": "/brands/FIL.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/fil.png"
+  },
+  "GRT": {
+    "file": "/brands/GRT.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/grt.png"
+  },
+  "ICP": {
+    "file": "/brands/ICP.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/icp.png"
+  },
+  "LINK": {
+    "file": "/brands/LINK.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/link.png"
+  },
+  "LTC": {
+    "file": "/brands/LTC.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/ltc.png"
+  },
+  "MANA": {
+    "file": "/brands/MANA.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/mana.png"
+  },
+  "UNI": {
+    "file": "/brands/UNI.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/uni.png"
+  },
+  "XLM": {
+    "file": "/brands/XLM.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/xlm.png"
+  },
+  "XMR": {
+    "file": "/brands/XMR.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/xmr.png"
+  },
+  "XRP": {
+    "file": "/brands/XRP.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/xrp.png"
+  },
+  "XTZ": {
+    "file": "/brands/XTZ.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/xtz.png"
+  },
+  "ZEC": {
+    "file": "/brands/ZEC.png",
+    "source": "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/zec.png"
   }
 }

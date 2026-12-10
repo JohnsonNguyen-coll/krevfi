@@ -17,7 +17,7 @@ export const assets = [
   { id: 'AAPL', name: 'Apple' },
   { id: 'MSFT', name: 'Microsoft' },
 ];
-export const assetInfo = id => assets.find(asset => asset.id === id) ?? { id, name: id };
+export const assetInfo = id => assets.find(asset => asset.id === id) ?? { id, name: id, logo: brands[id]?.file };
 
 export const phaseTwo = ['Market Making', 'Yield', 'Rewards'];
 export const presetRanges = [{ label: '24H', days: 1 }, { label: '3D', days: 3 }, { label: '7D', days: 7 }, { label: '30D', days: 30 }];
@@ -29,6 +29,7 @@ export const money = value => new Intl.NumberFormat('en-US', {
 export const percent = (rate, digits = 2) => new Intl.NumberFormat('en-US', {
   style: 'percent', maximumFractionDigits: digits, minimumFractionDigits: digits, signDisplay: 'exceptZero',
 }).format(rate);
+export const valueTone = value => value > 0 ? 'positive' : value < 0 ? 'negative' : '';
 export function localInput(ms) {
   const date = new Date(ms);
   return new Date(ms - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);

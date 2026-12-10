@@ -16,7 +16,8 @@ export function useMarketCatalog() {
         if (controller.signal.aborted) return;
         const extended = new Map(defaults);
         for (const asset of assets.sort((a, b) => a.id.localeCompare(b.id))) {
-          if (!extended.has(asset.id)) extended.set(asset.id, asset);
+          const existing = extended.get(asset.id);
+          extended.set(asset.id, { ...asset, ...existing, logo: existing?.logo ?? asset.logo });
         }
         setCatalog(extended);
       })
