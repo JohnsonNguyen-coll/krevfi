@@ -1,0 +1,54 @@
+{
+  "BTC": {
+    "file": "/brands/BTC.png",
+    "source": "https://coin-images.coingecko.com/coins/images/1/small/bitcoin.png"
+  },
+  "ETH": {
+    "file": "/brands/ETH.png",
+    "source": "https://coin-images.coingecko.com/coins/images/279/small/ethereum.png"
+  },
+  "SOL": {
+    "file": "/brands/SOL.png",
+    "source": "https://coin-images.coingecko.com/coins/images/4128/small/solana.png"
+  },
+  "arcus": {
+    "file": "/brands/arcus.png",
+    "source": "https://framerusercontent.com/images/Ou5Z1Gatk2GvjzbPGQB8aEkDM.png"
+  },
+  "bullet": {
+    "file": "/brands/bullet.png",
+    "source": "https://app.bullet.xyz/icon.png?icon.2yr04o5bgi5_l.png"
+  },
+  "decibel": {
+    "file": "/brands/decibel.ico",
+    "source": "https://app.decibel.trade/favicon.ico?favicon.07_ibs841hla1.ico"
+  },
+  "lighter": {
+    "file": "/brands/lighter.ico",
+    "source": "https://app.lighter.xyz/favicon.ico"
+  },
+  "ondo": {
+    "file": "/brands/ondo.ico",
+    "source": "https://ondo.finance/favicon.ico"
+  },
+  "qfex": {
+    "file": "/brands/qfex.svg",
+    "source": "https://www.qfex.com/favicon2.svg"
+  },
+  "reya": {
+    "file": "/brands/reya.svg",
+    "source": "https://reya.xyz/favicon.svg"
+  },
+  "risex": {
+    "file": "/brands/risex.png",
+    "source": "https://www.rise.trade/assets/risex-favi.png"
+  },
+  "tradexyz": {
+    "file": "/brands/tradexyz.svg",
+    "source": "https://app.trade.xyz/favicon.svg"
+  },
+  "txflow": {
+    "file": "/brands/txflow.png",
+    "source": "https://txflow.com/images/logo.png"
+  }
+}
