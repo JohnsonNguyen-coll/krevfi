@@ -1,4 +1,4 @@
-import { assets, day, venues } from '../src/markets.js';
+import { assets, day, venues } from '../frontend/src/markets.js';
 
 const hour = day / 24;
 const cache = new Map();

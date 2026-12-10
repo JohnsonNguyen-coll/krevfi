@@ -1,0 +1,102 @@
+import { useEffect, useState } from 'react';
+import { Asset, Venue } from '../../components/MarketIdentity.jsx';
+import { assets, compareFunding, day, localInput, percent, venues, presetRanges } from '../../markets.js';
+import { FundingChart } from './FundingChart.jsx';
+
+export function FundingRadar({ create, asset, setAsset }) {
+  const [period, setPeriod] = useState('7D');
+  const [range, setRange] = useState(() => {
+    const end = Math.floor(Date.now() / 60_000) * 60_000;
+    return { start: end - 7 * day, end };
+  });
+  const [manual, setManual] = useState(null);
+  const [venue, setVenue] = useState('');
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [chartRow, setChartRow] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setResult(null);
+    setChartRow(null);
+    setError('');
+    const query = new URLSearchParams({
+      asset, start: new Date(range.start).toISOString(), end: new Date(range.end).toISOString(),
+    });
+    fetch('/api/funding?' + query, { signal: controller.signal })
+      .then(async response => {
+        if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Funding API is unavailable.');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+        return data;
+      })
+      .then(setResult)
+      .catch(failure => { if (failure.name !== 'AbortError') setError(failure.message); });
+    return () => controller.abort();
+  }, [asset, range]);
+
+  function chooseRange(option) {
+    setPeriod(option.label);
+    setFormError('');
+    const end = Math.floor(Date.now() / 60_000) * 60_000;
+    setRange({ start: end - option.days * day, end });
+  }
+
+  function applyRange(event) {
+    event.preventDefault();
+    const start = Date.parse(manual.start);
+    const end = Date.parse(manual.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end || end > Date.now() || end - start > 30 * day) {
+      setFormError('Choose a past range of up to 30 days. The start must be before the end.');
+      return;
+    }
+    setFormError('');
+    setRange({ start, end });
+  }
+
+  const rows = result ? compareFunding(result.series, range.start, range.end)
+    .filter(row => !venue || row.long.venue === venue || row.short.venue === venue) : [];
+
+  return <>
+    <section className="app-title"><div><p className="eyebrow">Funding arbitrage</p><h1>Funding Radar</h1>
+      <p>Compare settled funding over the period you choose.</p></div><button className="button" onClick={() => create()}>Create Bot</button></section>
+    <section className="terminal-panel">
+      <div className="toolbar">
+        <div className="periods" aria-label="Funding date range">
+          {presetRanges.map(option => <button key={option.label} className="chip" aria-pressed={period === option.label} onClick={() => chooseRange(option)}>{option.label}</button>)}
+          <button className="chip" aria-pressed={period === 'Custom'} onClick={() => {
+            setManual({ start: localInput(range.start), end: localInput(range.end) }); setPeriod('Custom');
+          }}>Custom</button>
+        </div>
+        <select aria-label="Filter by venue" value={venue} onChange={event => setVenue(event.target.value)}>
+          <option value="">All venues</option>{venues.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select>
+        <select className="search" aria-label="Choose an asset" value={asset} onChange={event => setAsset(event.target.value)}>
+          {assets.map(row => <option key={row.id} value={row.id}>{row.id} · {row.name}</option>)}</select>
+      </div>
+      {period === 'Custom' && <form className="custom-range" onSubmit={applyRange}>
+        {['start', 'end'].map(key => <label className="form-field" key={key}><span>{key === 'start' ? 'From' : 'To'} · local time</span>
+          <input type="datetime-local" required value={manual[key]} onChange={event => setManual({ ...manual, [key]: event.target.value })} /></label>)}
+        <button className="button secondary compact" type="submit">Apply range</button>
+        {formError && <span role="alert" className="inline-notice">{formError}</span>}
+      </form>}
+      <p className="table-meta">{new Date(range.start).toLocaleString()} – {new Date(range.end).toLocaleString()}</p>
+      {rows.length > 0 ? <div className="table-scroll"><table className="radar-table">
+        <thead><tr><th>Asset</th><th>Long venue</th><th>Long funding</th><th>Short venue</th><th>Short funding</th><th>Funding gap</th><th>Historical APR</th><th>Action</th></tr></thead>
+        <tbody>{rows.map(row => <tr key={row.long.venue + row.short.venue}><td><Asset id={row.asset} full /></td>
+          <td><Venue id={row.long.venue} /></td><td className="number">{percent(row.long.total, 4)}</td>
+          <td><Venue id={row.short.venue} /></td><td className="number">{percent(row.short.total, 4)}</td>
+          <td className="number">{percent(row.spread, 4)}</td><td className="number positive">{percent(row.apr)}</td>
+          <td><button className="chip" onClick={() => setChartRow(row)}>Chart</button> <button className="chip" onClick={() => create(row)}>Create Bot</button></td></tr>)}</tbody>
+      </table></div> : <p className="notice" role="status">{error || (result ? 'No comparable pair with complete settlement data for this selection.' : 'Fetching settled funding…')}</p>}
+      {chartRow && <FundingChart row={chartRow} start={range.start} end={range.end} />}
+      <p className="panel-note">Historical APR is annualized on one leg’s notional. Results use settled funding and exclude trading costs.</p>
+      {result && <details className="coverage"><summary>Venue coverage</summary><div>
+        {result.series.map(row => <span key={row.venue}>{venueName(row.venue)} <small>{({
+          unavailable: 'Feed not configured', error: 'Feed unavailable', empty: 'No settled funding',
+          partial: 'Incomplete history', complete: 'Complete history',
+        })[row.coverage]}</small></span>)}
+      </div></details>}
+    </section>
+  </>;
+}

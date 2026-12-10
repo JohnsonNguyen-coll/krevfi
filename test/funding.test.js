@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareFunding, day, estimatePlatformFee } from '../src/markets.js';
-import { normalizeHistory } from '../server/funding.js';
+import { compareFunding, day, estimatePlatformFee } from '../frontend/src/markets.js';
+import { normalizeHistory } from '../backend/funding.js';
 
 const hour = day / 24;
 const start = Date.parse('2026-11-01T00:00:00Z');
