@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Asset, Venue } from '../../components/MarketIdentity.jsx';
-import { compareFunding, day, localInput, percent, venues, presetRanges } from '../../markets.js';
+import { compareFunding, day, localInput, percent, presetRanges, valueTone } from '../../markets.js';
 import { AssetSelect } from '../../components/AssetSelect.jsx';
+import { VenueSelect } from '../../components/VenueSelect.jsx';
+import { pageCount, Pagination } from '../../components/Pagination.jsx';
 import { FundingChart } from './FundingChart.jsx';
+
+const pageSize = 10;
 
 export function FundingRadar({ create, asset, setAsset, marketCatalog }) {
   const [period, setPeriod] = useState('7D');
@@ -16,6 +20,7 @@ export function FundingRadar({ create, asset, setAsset, marketCatalog }) {
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [chartRow, setChartRow] = useState(null);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -38,6 +43,7 @@ export function FundingRadar({ create, asset, setAsset, marketCatalog }) {
   }, [asset, range]);
 
   function chooseRange(option) {
+    setPage(0);
     setPeriod(option.label);
     setFormError('');
     const end = Math.floor(Date.now() / 60_000) * 60_000;
@@ -53,11 +59,15 @@ export function FundingRadar({ create, asset, setAsset, marketCatalog }) {
       return;
     }
     setFormError('');
+    setPage(0);
     setRange({ start, end });
   }
 
-  const rows = result ? compareFunding(result.series, range.start, range.end)
+  const currentResult = result?.asset === asset && result.start === range.start && result.end === range.end ? result : null;
+  const rows = currentResult ? compareFunding(currentResult.series, range.start, range.end)
     .filter(row => !venue || row.long.venue === venue || row.short.venue === venue) : [];
+  const current = Math.min(page, pageCount(rows.length, pageSize) - 1);
+  const visible = rows.slice(current * pageSize, (current + 1) * pageSize);
 
   return <>
     <section className="app-title"><div><p className="eyebrow">Funding arbitrage</p><h1>Funding Radar</h1>
@@ -70,9 +80,9 @@ export function FundingRadar({ create, asset, setAsset, marketCatalog }) {
             setManual({ start: localInput(range.start), end: localInput(range.end) }); setPeriod('Custom');
           }}>Custom</button>
         </div>
-        <select aria-label="Filter by venue" value={venue} onChange={event => setVenue(event.target.value)}>
-          <option value="">All venues</option>{venues.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select>
-        <AssetSelect className="search" marketCatalog={marketCatalog} value={asset} onChange={setAsset} />
+        <VenueSelect filter value={venue} onChange={value => { setVenue(value); setPage(0); setChartRow(null); }} />
+        <AssetSelect className="radar-asset" marketCatalog={marketCatalog} value={asset}
+          onChange={value => { setAsset(value); setPage(0); }} />
       </div>
       {period === 'Custom' && <form className="custom-range" onSubmit={applyRange}>
         {['start', 'end'].map(key => <label className="form-field" key={key}><span>{key === 'start' ? 'From' : 'To'} · local time</span>
@@ -83,16 +93,18 @@ export function FundingRadar({ create, asset, setAsset, marketCatalog }) {
       <p className="table-meta">{new Date(range.start).toLocaleString()} – {new Date(range.end).toLocaleString()}</p>
       {rows.length > 0 ? <div className="table-scroll"><table className="radar-table">
         <thead><tr><th>Asset</th><th>Long venue</th><th>Long funding</th><th>Short venue</th><th>Short funding</th><th>Funding gap</th><th>Historical APR</th><th>Action</th></tr></thead>
-        <tbody>{rows.map(row => <tr key={row.long.venue + row.short.venue}><td><Asset id={row.asset} data={marketCatalog.get(row.asset)} full /></td>
-          <td title={row.long.symbol}><Venue id={row.long.venue} /></td><td className="number">{percent(row.long.total, 4)}</td>
-          <td title={row.short.symbol}><Venue id={row.short.venue} /></td><td className="number">{percent(row.short.total, 4)}</td>
-          <td className="number">{percent(row.spread, 4)}</td><td className="number positive">{percent(row.apr)}</td>
+        <tbody>{visible.map(row => <tr key={row.long.venue + row.short.venue}><td><Asset id={row.asset} data={marketCatalog.get(row.asset)} full /></td>
+          <td title={row.long.symbol}><Venue id={row.long.venue} /></td><td className={'number ' + valueTone(row.long.total)}>{percent(row.long.total, 4)}</td>
+          <td title={row.short.symbol}><Venue id={row.short.venue} /></td><td className={'number ' + valueTone(row.short.total)}>{percent(row.short.total, 4)}</td>
+          <td className={'number ' + valueTone(row.spread)}>{percent(row.spread, 4)}</td><td className={'number ' + valueTone(row.apr)}>{percent(row.apr)}</td>
           <td><button className="chip" onClick={() => setChartRow(row)}>Chart</button> <button className="chip" onClick={() => create(row)}>Create Bot</button></td></tr>)}</tbody>
-      </table></div> : <p className="notice" role="status">{error || (result ? 'No comparable pair with complete settlement data for this selection.' : 'Fetching settled funding…')}</p>}
+      </table></div> : <p className="notice" role="status">{error || (currentResult ? 'No comparable pair with complete settlement data for this selection.' : 'Fetching settled funding…')}</p>}
+      <Pagination page={current} size={pageSize} total={rows.length} label="Funding pairs"
+        setPage={next => { setPage(next); setChartRow(null); }} />
       {chartRow && <FundingChart row={chartRow} start={range.start} end={range.end} />}
       <p className="panel-note">Historical APR is annualized on one leg’s notional. Results use settled funding and exclude trading costs.</p>
-      {result && <details className="coverage"><summary>Venue coverage</summary><div>
-        {result.series.filter(row => !venue || row.venue === venue).map(row => <span key={row.venue}><Venue id={row.venue} /> <small>{({
+      {currentResult && <details className="coverage"><summary>Venue coverage</summary><div>
+        {currentResult.series.filter(row => !venue || row.venue === venue).map(row => <span key={row.venue}><Venue id={row.venue} /> <small>{({
           unavailable: 'Feed not configured', error: 'Feed unavailable', empty: 'No settled funding',
           partial: 'Incomplete history', complete: 'Complete history', 'no-market': 'No matching market',
           'history-required': 'No verified settlement history',

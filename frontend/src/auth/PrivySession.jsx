@@ -1,5 +1,6 @@
 import { PrivyProvider, usePrivy } from '@privy-io/react-auth';
 import { toSolanaWalletConnectors } from '@privy-io/react-auth/solana';
+import { HeaderDropdown } from '../components/HeaderDropdown.jsx';
 
 export const appId = import.meta.env.VITE_PRIVY_APP_ID?.trim();
 const authConfig = {
@@ -13,7 +14,7 @@ export function Account() {
   const address = user?.wallet?.address;
   const label = user?.email?.address ?? (address ? address.slice(0, 6) + '…' + address.slice(-4) : 'Account');
   return authenticated
-    ? <details className="account-menu"><summary>{label}</summary><button className="button secondary compact" onClick={logout}>Sign out</button></details>
+    ? <HeaderDropdown label={label} align="end"><button className="button secondary compact" onClick={logout}>Sign out</button></HeaderDropdown>
     : <button className="button secondary compact" disabled={!ready} onClick={login}>Sign in</button>;
 }
 export function PrivySession({ children }) {

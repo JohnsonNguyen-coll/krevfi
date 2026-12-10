@@ -1,7 +1,8 @@
-export function AssetSelect({ marketCatalog, value, onChange, className }) {
-  return <select className={className} aria-label="Choose an asset" value={value} onChange={event => onChange(event.target.value)}>
-    {[...marketCatalog.values()].map(row => <option key={row.id} value={row.id}>
-      {row.name && row.name !== row.id ? row.id + ' · ' + row.name : row.id}
-    </option>)}
-  </select>;
+import { Asset } from './MarketIdentity.jsx';
+import { SearchSelect } from './SearchSelect.jsx';
+
+export function AssetSelect({ marketCatalog, value, onChange, className, disabled }) {
+  return <SearchSelect label="Assets" placeholder="Choose asset" value={value} onChange={onChange}
+    className={className} disabled={disabled} options={[...marketCatalog.values()]}
+    renderOption={asset => <Asset id={asset.id} data={asset} full />} />;
 }

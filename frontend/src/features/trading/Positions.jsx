@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { venueName } from '../../markets.js';
+import { Asset } from '../../components/MarketIdentity.jsx';
+import { pageCount, Pagination } from '../../components/Pagination.jsx';
 import { OrderQuote } from './OrderQuote.jsx';
 import { TradingAccess, useTrading } from './TradingSession.jsx';
 
@@ -8,7 +10,7 @@ const statuses = {
   needs_attention: 'Needs attention · check both venues', closed: 'Closed', no_fill: 'No fill',
 };
 
-function PositionCard({ position }) {
+function PositionCard({ position, marketCatalog }) {
   const { reload, request, config } = useTrading();
   const [quote, setQuote] = useState(null);
   const [cap, setCap] = useState('25');
@@ -31,7 +33,8 @@ function PositionCard({ position }) {
   }
 
   return <section className="terminal-panel position-card">
-    <div className="toolbar"><h2>{position.asset}</h2><p role="status">{statuses[position.status]}</p></div>
+    <div className="toolbar position-head"><h2><Asset id={position.asset} data={marketCatalog.get(position.asset)} full /></h2>
+      <p role="status" className={position.status === 'open' ? 'positive' : position.status === 'needs_attention' ? 'negative' : ''}>{statuses[position.status]}</p></div>
     <div className="pair-grid">{position.legs.map((leg, index) => <div className="leg" key={leg.venue}>
       <strong>{venueName(leg.venue)} · {leg.side === 'buy' ? 'Long' : 'Short'}</strong>
       <p className="notice">Last reconciled size {position.sizes?.[index] ?? '—'}</p>
@@ -53,13 +56,18 @@ function PositionCard({ position }) {
   </section>;
 }
 
-export function Positions({ create }) {
+export function Positions({ create, marketCatalog }) {
   const { account, config, authenticated } = useTrading();
+  const [page, setPage] = useState(0);
+  const size = 6;
+  const current = Math.min(page, pageCount(account.positions.length, size) - 1);
   return <>
     <section className="app-title"><div><p className="eyebrow">Funding arbitrage</p><h1>Positions</h1>
       <p>Track both legs of each position.</p></div><button className="button" onClick={create}>Create Bot</button></section>
     <TradingAccess />
     {config?.configured && authenticated && !account.positions.length && <p className="notice">No pairs submitted yet.</p>}
-    {account.positions.map(position => <PositionCard key={position.id} position={position} />)}
+    {account.positions.slice(current * size, (current + 1) * size)
+      .map(position => <PositionCard key={position.id} position={position} marketCatalog={marketCatalog} />)}
+    <Pagination page={current} size={size} total={account.positions.length} setPage={setPage} label="Positions" />
   </>;
 }

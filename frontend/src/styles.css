@@ -115,9 +115,6 @@ tr:last-child td{border-bottom:0}
 .app-nav{margin-right:auto}
 .app-nav details{position:relative}
 .app-nav summary{list-style:none}
-.more-menu{position:absolute;top:30px;left:0;width:205px;background:#1e1a1c;border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;gap:12px}
-.more-menu span{display:flex;justify-content:space-between;gap:0.5rem}
-.more-menu small{color:var(--muted)}
 .terminal-panel{border:1px solid var(--line);background:var(--surface);border-radius:10px;overflow:hidden}
 .toolbar,.custom-range{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:15px;border-bottom:1px solid var(--line)}
 .periods{display:flex;gap:5px;flex-wrap:wrap}
@@ -126,7 +123,6 @@ tr:last-child td{border-bottom:0}
 .form-field{display:grid;gap:6px;font-size:.89rem;min-width:0}
 .form-field span{color:var(--muted)}
 input,select{min-height:39px;background:#100e11;border:1px solid #41383b;border-radius:5px;color:var(--ink);padding:7px 9px;max-width:100%}
-.toolbar .search{margin-left:auto}
 .table-meta,.panel-note{color:var(--muted);font-size:.85rem;padding:13px 16px;margin:0}
 .panel-note{border-top:1px solid var(--line)}
 .radar-table td,.radar-table th{padding:13px 16px}
@@ -135,14 +131,9 @@ input,select{min-height:39px;background:#100e11;border:1px solid #41383b;border-
 .pair-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:17px}
 .leg{display:grid;gap:10px;padding:16px;background:#120f12;border:1px solid var(--line);border-radius:7px}
 .leg strong{font-size:1.05rem}
-.trade-summary{display:grid;gap:14px;padding:17px;border-top:1px solid var(--line)}
-.trade-summary dl{display:grid;gap:7px;margin:0;max-width:500px}
-.trade-summary dl div{display:flex;justify-content:space-between;gap:14px}
 dd{margin:0;font-family:var(--number)}
-.trade-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.trade-actions p{margin:0;color:var(--muted)}
 @media(max-width:1000px){.container,.topbar-inner{width:calc(100% - 48px)}.hero-grid{gap:28px;grid-template-columns:.9fr 1.1fr}.hero{padding-block:65px}.hero h1{font-size:clamp(3.5rem,8.3vw,6rem)}.preview-panel{padding:15px}.app-nav{gap:13px}}
-@media(max-width:760px){.container,.topbar-inner{width:calc(100% - 32px)}.hero-grid{grid-template-columns:1fr}.hero{padding:54px 0 34px}.hero h1{font-size:clamp(3.55rem,12vw,5.7rem)}.landing-nav{gap:12px}.workflow{padding-block:48px}.workflow-grid{grid-template-columns:1fr;gap:5px}.topbar-inner.with-app-nav{display:grid;grid-template-columns:1fr auto;gap:10px;padding-block:13px}.app-nav{grid-row:2;grid-column:1/-1;margin:0;flex-wrap:wrap}.app-nav a,.app-nav summary{white-space:nowrap}.app-title{align-items:flex-start;flex-direction:column}.pair-grid{grid-template-columns:1fr}.toolbar .search{margin-left:0;width:100%}.ticker-label{padding-inline:16px}.chart-legend{gap:8px}}
+@media(max-width:760px){.container,.topbar-inner{width:calc(100% - 32px)}.hero-grid{grid-template-columns:1fr}.hero{padding:54px 0 34px}.hero h1{font-size:clamp(3.55rem,12vw,5.7rem)}.landing-nav{gap:12px}.workflow{padding-block:48px}.workflow-grid{grid-template-columns:1fr;gap:5px}.topbar-inner.with-app-nav{display:grid;grid-template-columns:1fr auto;gap:10px;padding-block:13px}.app-nav{grid-row:2;grid-column:1/-1;margin:0;flex-wrap:wrap}.app-nav a,.app-nav summary{white-space:nowrap}.app-title{align-items:flex-start;flex-direction:column}.pair-grid{grid-template-columns:1fr}.ticker-label{padding-inline:16px}.chart-legend{gap:8px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important}.chart-line{stroke-dasharray:none}}
 
 .venue-name,.ticker-pair{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
@@ -153,11 +144,6 @@ dd{margin:0;font-family:var(--number)}
 .coverage div span{color:var(--ink)}
 .real-chart{padding:16px;border-top:1px solid var(--line)}
 .real-chart svg{display:block;width:100%;max-height:190px;margin-top:10px}
-.leg-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.account-menu{position:relative;text-align:right}
-.account-menu summary{overflow-wrap:anywhere}
-.account-menu button{position:absolute;right:0;top:2rem;white-space:nowrap}
-.trade-fields { border: 0; padding: 0; min-width: 0; }
 .venue-connection, .connection-form, .order-quote, .position-card { display: grid; gap: 14px; }
 .connection-form { margin-top: 6px; }
 .connection-form .button, .order-quote .button { justify-self: start; }
