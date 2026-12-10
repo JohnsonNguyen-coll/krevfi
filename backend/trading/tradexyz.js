@@ -1,0 +1,85 @@
+import { ExchangeClient, HttpTransport } from '@nktkas/hyperliquid';
+import { formatPrice } from '@nktkas/hyperliquid/utils';
+import { privateKeyToAccount } from 'viem/accounts';
+import { requestJson } from '../fundingSources.js';
+import { dec, positiveLevels } from './book.js';
+
+export function tradeXyzAdapter(network) {
+  const test = network !== 'mainnet';
+  const host = test ? 'https://api.hyperliquid-testnet.xyz' : 'https://api.hyperliquid.xyz';
+  const dex = 'xyz';
+  const info = (type, params = {}) => requestJson(host, '/info', {}, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type, ...params }),
+  });
+
+  async function validate({ account, agentKey }) {
+    if (!/^0x[a-fA-F0-9]{40}$/.test(account) || !/^0x[a-fA-F0-9]{64}$/.test(agentKey)) {
+      throw new Error('Enter a Hyperliquid account address and a separate API wallet key.');
+    }
+    const signer = privateKeyToAccount(agentKey);
+    if (signer.address.toLowerCase() === account.toLowerCase()) throw new Error('Use a separate API wallet key.');
+    const agents = await info('extraAgents', { user: account });
+    if (!Array.isArray(agents) || !agents.some(row => row.address?.toLowerCase() === signer.address.toLowerCase() &&
+      Number(row.validUntil) > Date.now())) throw new Error('Authorize a named API wallet in Hyperliquid first.');
+    return account.toLowerCase();
+  }
+
+  async function market(asset) {
+    const symbol = dex + ':' + asset;
+    const [perpDexs, meta, book] = await Promise.all([
+      info('perpDexs'), info('meta', { dex }), info('l2Book', { coin: symbol }),
+    ]);
+    const dexIndex = perpDexs.findIndex(row => row?.name === dex);
+    const marketIndex = meta.universe.findIndex(row => row.name === symbol && !row.isDelisted);
+    if (dexIndex < 1 || marketIndex < 0 || !book) throw new Error('TradeXYZ market is unavailable on the selected network.');
+    const { szDecimals } = meta.universe[marketIndex];
+    const step = dec(10).pow(-szDecimals);
+    return {
+      symbol, marketId: 100000 + dexIndex * 10000 + marketIndex, step, minimum: step,
+      time: book.time, bids: positiveLevels(book.levels[0].map(row => [row.px, row.sz])),
+      asks: positiveLevels(book.levels[1].map(row => [row.px, row.sz])),
+      priceLimit: (cap, side) => {
+        const truncated = dec(formatPrice(cap.toFixed(), szDecimals));
+        if (side === 'buy' || truncated.eq(cap)) return truncated;
+        const tickPower = Math.max(-6 + szDecimals, Math.floor(Math.log10(cap.toNumber())) - 4);
+        return dec(formatPrice(truncated.plus(dec(10).pow(tickPower)).toFixed(), szDecimals));
+      },
+    };
+  }
+
+  async function accountState(connection, contract) {
+    const [state, open, fees] = await Promise.all([
+      info('clearinghouseState', { user: connection.account, dex }),
+      info('openOrders', { user: connection.account, dex }),
+      info('userFees', { user: connection.account }),
+    ]);
+    if (!Array.isArray(state.assetPositions) || !Array.isArray(open) || state.withdrawable == null) {
+      throw new Error('TradeXYZ account state is unavailable.');
+    }
+    return {
+      size: state.assetPositions.find(row => row.position.coin === contract.symbol)?.position.szi ?? '0',
+      available: state.withdrawable, openOrders: open.some(row => row.coin === contract.symbol),
+      takerFee: null,
+      baseTakerFee: fees.userCrossRate ?? null,
+    };
+  }
+
+  async function submit(connection, leg, reduceOnly, id) {
+    const wallet = privateKeyToAccount(connection.agentKey);
+    const client = new ExchangeClient({ wallet, transport: new HttpTransport({ isTestnet: test, timeout: 8000 }) });
+    const outcome = await client.order({
+      grouping: 'na',
+      orders: [{
+        a: leg.marketId, b: leg.side === 'buy', p: leg.limit, s: leg.quantity, r: reduceOnly,
+        t: { limit: { tif: 'Ioc' } }, c: '0x' + id,
+      }],
+    });
+    const status = outcome.response?.data?.statuses?.[0];
+    if (status?.filled) return { size: status.filled.totalSz, price: status.filled.avgPx, id: String(status.filled.oid) };
+    if (status?.error) return { size: '0', rejected: true };
+    throw new Error('TradeXYZ order result needs reconciliation.');
+  }
+
+  return { validate, market, accountState, submit };
+}

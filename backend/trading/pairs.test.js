@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { randomBytes } from 'node:crypto';
+import { dec, positiveLevels } from './book.js';
+import { pairService } from './pairs.js';
+import { tradingStore } from './store.js';
+
+const owner = 'did:privy:tester';
+
+function setup({ failVenue, enabled = true } = {}) {
+  const store = tradingStore(':memory:', randomBytes(32), 'testnet');
+  const sizes = { qfex: dec(0), tradexyz: dec(0) };
+  const calls = [];
+  const adapters = Object.fromEntries(Object.keys(sizes).map(venue => {
+    store.putConnection(owner, venue, venue + '-account', { secret: 'test' });
+    return [venue, {
+      market: async asset => ({
+        symbol: asset, marketId: asset, time: Date.now(), step: dec('0.001'), minimum: dec('0.1'),
+        bids: positiveLevels([['100', '10']]), asks: positiveLevels([['101', '10']]),
+        priceLimit: cap => cap,
+      }),
+      accountState: async () => ({ size: sizes[venue], openOrders: false, available: '2000', takerFee: null }),
+      submit: async (connection, leg, reduceOnly, id) => {
+        calls.push({ venue, reduceOnly, id });
+        if (!reduceOnly && venue === failVenue) throw new Error('order response timed out');
+        const change = leg.side === 'buy' ? dec(leg.quantity) : dec(leg.quantity).negated();
+        sizes[venue] = sizes[venue].plus(change);
+        return { size: change.abs().toFixed(), id };
+      },
+    }];
+  }));
+  const service = pairService(store, adapters, enabled);
+  const review = () => service.quote(owner, { asset: 'NVDA', long: 'tradexyz', short: 'qfex', notional: 400, slippageBps: 25 });
+  async function refreshAfterVenueLag(position) {
+    position.attempt.time -= 12001;
+    store.putPosition(owner, position);
+    return service.refresh(owner, position.id);
+  }
+  return { store, service, review, calls, refreshAfterVenueLag };
+}
+
+test('opens equal units and closes both legs with reduce-only orders', async () => {
+  const { service, review, calls, refreshAfterVenueLag } = setup();
+  const quote = await review();
+  assert.equal(quote.legs[0].quantity, quote.legs[1].quantity);
+  await assert.rejects(service.execute('did:privy:other', quote.id), /Quote expired/);
+  const result = await service.execute(owner, quote.id);
+  await assert.rejects(service.execute(owner, quote.id), /Quote expired/);
+  assert.equal(calls.length, 2);
+  const open = await refreshAfterVenueLag(result);
+  assert.equal(open.status, 'open');
+  const closeQuote = await service.quote(owner, { positionId: open.id, slippageBps: 25 });
+  const close = await service.execute(owner, closeQuote.id);
+  assert.ok(calls.slice(2).every(call => call.reduceOnly));
+  assert.equal((await refreshAfterVenueLag(close)).status, 'closed');
+});
+
+test('preserves single-leg exposure on an unknown order and quotes a close for the observed leg', async () => {
+  const { service, review, calls, refreshAfterVenueLag } = setup({ failVenue: 'qfex' });
+  const quote = await review();
+  const result = await service.execute(owner, quote.id);
+  const attention = await refreshAfterVenueLag(result);
+  assert.equal(attention.status, 'needs_attention');
+  await assert.rejects(review(), /active pair/);
+  assert.equal(calls.length, 2);
+  const close = await service.quote(owner, { positionId: attention.id, slippageBps: 25 });
+  assert.deepEqual(close.legs.map(leg => [leg.venue, leg.side]), [['tradexyz', 'sell']]);
+});
+
+test('disabled submission cannot call a venue', async () => {
+  const { service, review, calls } = setup({ enabled: false });
+  const quote = await review();
+  await assert.rejects(service.execute(owner, quote.id), /disabled/);
+  assert.equal(calls.length, 0);
+});
+
+test('connection ownership is scoped by venue and an account can only belong to one user', () => {
+  const { store } = setup();
+  assert.equal(store.getConnection(owner, 'qfex').secret, 'test');
+  assert.equal(store.getConnection('did:privy:other', 'qfex'), undefined);
+  assert.throws(() => store.putConnection('did:privy:other', 'qfex', 'qfex-account', { secret: 'test' }), /UNIQUE/);
+});

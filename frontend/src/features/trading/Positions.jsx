@@ -1,0 +1,65 @@
+import { useState } from 'react';
+import { venueName } from '../../markets.js';
+import { OrderQuote } from './OrderQuote.jsx';
+import { TradingAccess, useTrading } from './TradingSession.jsx';
+
+const statuses = {
+  opening: 'Opening · refresh status', closing: 'Closing · refresh status', open: 'Hedged',
+  needs_attention: 'Needs attention · check both venues', closed: 'Closed', no_fill: 'No fill',
+};
+
+function PositionCard({ position }) {
+  const { reload, request, config } = useTrading();
+  const [quote, setQuote] = useState(null);
+  const [cap, setCap] = useState('25');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const finished = ['closed', 'no_fill'].includes(position.status);
+
+  async function run(route, data) {
+    setBusy(true);
+    setError('');
+    setQuote(null);
+    try {
+      const result = await request(route, data);
+      if (route === 'quote') setQuote(result);
+      else await reload();
+    } catch (failure) {
+      setError(failure.message);
+      if (route === 'execute') await reload().catch(() => {});
+    } finally { setBusy(false); }
+  }
+
+  return <section className="terminal-panel position-card">
+    <div className="toolbar"><h2>{position.asset}</h2><p role="status">{statuses[position.status]}</p></div>
+    <div className="pair-grid">{position.legs.map((leg, index) => <div className="leg" key={leg.venue}>
+      <strong>{venueName(leg.venue)} · {leg.side === 'buy' ? 'Long' : 'Short'}</strong>
+      <p className="notice">Last reconciled size {position.sizes?.[index] ?? '—'}</p>
+    </div>)}</div>
+    {!finished && <div className="toolbar">
+      <button className="button secondary compact" disabled={busy} onClick={() => run('refresh', { id: position.id })}>Refresh status</button>
+      {['open', 'needs_attention'].includes(position.status) && <form className="toolbar" onSubmit={event => {
+        event.preventDefault();
+        run('quote', { positionId: position.id, slippageBps: Number(cap) });
+      }}>
+        <label className="form-field"><span>Max slippage, bps</span><input type="number" min="1" max="200" required
+          value={cap} onChange={event => { setCap(event.target.value); setQuote(null); }} /></label>
+        <button className="button secondary compact" disabled={busy}>Review reduce-only close</button>
+      </form>}
+    </div>}
+    {error && <p className="notice" role="alert">{error}</p>}
+    {quote && <OrderQuote quote={quote} busy={busy} enabled={config.enabled} network={config.network}
+      confirm={() => run('execute', { id: quote.id })} />}
+  </section>;
+}
+
+export function Positions({ create }) {
+  const { account, config, authenticated } = useTrading();
+  return <>
+    <section className="app-title"><div><p className="eyebrow">Funding arbitrage</p><h1>Positions</h1>
+      <p>Track both legs of each position.</p></div><button className="button" onClick={create}>Create Bot</button></section>
+    <TradingAccess />
+    {config?.configured && authenticated && !account.positions.length && <p className="notice">No pairs submitted yet.</p>}
+    {account.positions.map(position => <PositionCard key={position.id} position={position} />)}
+  </>;
+}

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { AppHeader } from '../components/AppHeader.jsx';
 import { FundingRadar } from '../features/funding/FundingRadar.jsx';
 import { PairTrade } from '../features/trading/PairTrade.jsx';
+import { Positions } from '../features/trading/Positions.jsx';
+import { TradingSession } from '../features/trading/TradingSession.jsx';
 
 function getScreen() {
   const screen = window.location.hash.slice(1);
@@ -26,9 +28,9 @@ export function Terminal() {
   }
   return <><AppHeader screen={screen} /><main className="container app-shell">
     <div hidden={screen !== 'radar'}><FundingRadar create={create} asset={asset} setAsset={setAsset} /></div>
-    {screen === 'trade' && <PairTrade draft={draft} update={changes => setDraft(current => ({ ...current, ...changes }))} />}
-    {screen === 'positions' && <><section className="app-title"><div><p className="eyebrow">Funding arbitrage</p><h1>Positions</h1>
-      <p>Track both legs of each position.</p></div><button className="button" onClick={() => create()}>Create Bot</button></section>
-      <section className="terminal-panel"><p className="notice">Live position tracking is unavailable in this build.</p></section></>}
+    <TradingSession>
+      {screen === 'trade' && <PairTrade draft={draft} update={changes => setDraft(current => ({ ...current, ...changes }))} />}
+      {screen === 'positions' && <Positions create={() => create()} />}
+    </TradingSession>
   </main></>;
 }

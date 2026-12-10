@@ -1,0 +1,181 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { dec, prepareLeg, sameQuantity, validateBook } from './book.js';
+
+const equities = new Set(['NVDA', 'TSLA', 'AAPL', 'MSFT']);
+export const active = position => !['closed', 'no_fill'].includes(position.status);
+const orderId = () => randomBytes(16).toString('hex');
+const sizeOf = state => {
+  const size = dec(state.size);
+  if (!size.isFinite()) throw new Error('Invalid venue position size.');
+  return size;
+};
+
+export function pairService(store, adapters, ordersEnabled) {
+  const quotes = new Map();
+
+  async function context(owner, asset, sideByVenue) {
+    return Promise.all(sideByVenue.map(async leg => {
+      const adapter = adapters[leg.venue];
+      const connection = store.getConnection(owner, leg.venue);
+      if (!connection) throw new Error('Connect both venue accounts first.');
+      const market = await adapter.market(asset);
+      const state = await adapter.accountState(connection, market);
+      return { ...leg, adapter, connection, market, state };
+    }));
+  }
+
+  function checkOpen(legs, asset, owner) {
+    if (store.listPositions(owner).some(row => active(row) && row.asset === asset)) {
+      throw new Error('This asset already has an active pair or an order awaiting reconciliation.');
+    }
+    for (const { state } of legs) {
+      if (!sizeOf(state).isZero() || state.openOrders) {
+        throw new Error('Both venue accounts must be flat with no open orders for this asset.');
+      }
+    }
+  }
+
+  function checkClose(position, legs) {
+    if (position.status === 'opening' || position.status === 'closing' || !active(position)) throw new Error('Refresh the pair first.');
+    for (const [index, { state }] of legs.entries()) {
+      const size = sizeOf(state);
+      const openingLeg = position.legs[index];
+      if (state.openOrders || size.abs().gt(openingLeg.quantity) ||
+        (openingLeg.side === 'buy' ? size.lt(0) : size.gt(0))) {
+        throw new Error('Venue positions or open orders no longer match this pair.');
+      }
+    }
+  }
+
+  function quoteLeg(leg, quantity, cap) {
+    const costs = prepareLeg(leg.market, leg.side, quantity, cap);
+    return {
+      venue: leg.venue, side: leg.side, quantity, symbol: leg.market.symbol, marketId: leg.market.marketId, ...costs,
+      fee: leg.state.takerFee == null ? null : dec(costs.value).mul(leg.state.takerFee).toFixed(),
+    };
+  }
+
+  function checkBuyingPower(contexts, legs) {
+    for (const [index, leg] of legs.entries()) {
+      const available = dec(contexts[index].state.available);
+      const worst = dec(leg.quantity).mul(leg.limit).mul('1.01');
+      if (!available.isFinite() || available.lt(worst)) throw new Error('Both venues need enough available collateral for the selected size.');
+    }
+  }
+
+  function getPosition(owner, id) {
+    const position = store.listPositions(owner).find(item => item.id === id);
+    if (!position) throw new Error('Pair not found.');
+    return position;
+  }
+
+  async function quote(owner, input) {
+    const action = input.positionId ? 'close' : 'open';
+    const cap = input.slippageBps;
+    if (!Number.isInteger(cap) || cap < 1 || cap > 200) throw new Error('Choose a slippage limit of 1 to 200 bps.');
+    const position = action === 'close' ? getPosition(owner, input.positionId) : null;
+    const asset = position?.asset ?? input.asset;
+    const sideByVenue = position ? position.legs.map(leg => ({
+      venue: leg.venue, side: leg.side === 'buy' ? 'sell' : 'buy',
+    })) : [{ venue: input.long, side: 'buy' }, { venue: input.short, side: 'sell' }];
+    if (!equities.has(asset) || sideByVenue[0].venue === sideByVenue[1].venue ||
+      sideByVenue.some(leg => !Object.hasOwn(adapters, leg.venue))) {
+      throw new Error('Choose a supported TradeXYZ and QFEX equity pair.');
+    }
+    const legs = await context(owner, asset, sideByVenue);
+    let planned;
+    if (action === 'open') {
+      const target = Number(input.notional);
+      if (!Number.isFinite(target) || target <= 0 || target > 100_000) throw new Error('Enter a valid target notional.');
+      legs.forEach(leg => validateBook(leg.market));
+      checkOpen(legs, asset, owner);
+      const quantity = sameQuantity(target, legs[0].market, legs[1].market);
+      planned = legs.map(leg => quoteLeg(leg, quantity, cap));
+      checkBuyingPower(legs, planned);
+    } else {
+      checkClose(position, legs);
+      planned = legs.flatMap(leg => {
+        const size = sizeOf(leg.state).abs();
+        return size.isZero() ? [] : [quoteLeg(leg, size.toFixed(), cap)];
+      });
+      if (!planned.length) throw new Error('The venue accounts are flat. Refresh the pair to reconcile it.');
+    }
+    const now = Date.now();
+    for (const [id, pending] of quotes) if (pending.value.expires <= now || pending.owner === owner) quotes.delete(id);
+    const value = {
+      id: randomUUID(), asset, action, positionId: position?.id,
+      legs: planned, slippageBps: cap, expires: now + 25_000,
+    };
+    if (quotes.size >= 1000) throw new Error('Quote service is busy.');
+    quotes.set(value.id, { owner, value });
+    return value;
+  }
+
+  async function reconcile(owner, position) {
+    if (!active(position)) return position;
+    try {
+      if (position.attempt && Date.now() - position.attempt.time < 12_000) {
+        return position;
+      }
+      const states = await Promise.all(position.legs.map(leg => adapters[leg.venue]
+        .accountState(store.getConnection(owner, leg.venue), { symbol: leg.symbol })));
+      const sizes = states.map(sizeOf);
+      const matched = sizes[0].gt(0) && sizes[0].eq(sizes[1].negated()) &&
+        sizes[0].lte(position.legs[0].quantity);
+      const flat = sizes.every(size => size.isZero());
+      const currentAttempt = position.attempt;
+      const confirmed = currentAttempt?.orders.every(order => order.status === 'confirmed');
+      position.sizes = sizes.map(size => size.toFixed());
+      if (states.some(state => state.openOrders)) position.status = 'needs_attention';
+      else if (flat && confirmed) position.status = position.everOpen ? 'closed' : 'no_fill';
+      else if (flat) position.status = 'needs_attention';
+      else if (matched && currentAttempt?.action === 'open') position.status = 'open';
+      else position.status = 'needs_attention';
+      if (position.status !== 'needs_attention') position.everOpen ||= !flat;
+    } catch {
+      position.status = 'needs_attention';
+    }
+    store.putPosition(owner, position);
+    return position;
+  }
+
+  async function execute(owner, id) {
+    if (!ordersEnabled) throw new Error('Order submission is disabled on this server.');
+    const pending = quotes.get(id);
+    if (pending?.owner !== owner || pending.value.expires <= Date.now()) throw new Error('Quote expired. Request a new quote.');
+    quotes.delete(id);
+    const { asset, action, legs, positionId, expires } = pending.value;
+    const position = positionId ? getPosition(owner, positionId) : { id, asset, legs, everOpen: false };
+    const contextLegs = action === 'open' ? legs : position.legs.map(leg => ({
+      venue: leg.venue, side: leg.side === 'buy' ? 'sell' : 'buy',
+    }));
+    const contexts = await context(owner, asset, contextLegs);
+    if (expires <= Date.now()) throw new Error('Quote expired before the venue checks finished.');
+    if (action === 'open') {
+      checkOpen(contexts, asset, owner);
+      checkBuyingPower(contexts, legs);
+    } else {
+      checkClose(position, contexts);
+      if (contexts.some(({ venue, state }) => !sizeOf(state).abs().eq(legs.find(leg => leg.venue === venue)?.quantity ?? '0'))) {
+        throw new Error('Position size changed. Request a new close quote.');
+      }
+    }
+    const submissions = legs.map(leg => ({ venue: leg.venue, id: orderId(), status: 'unknown' }));
+    position.status = action === 'open' ? 'opening' : 'closing';
+    position.attempt = { time: Date.now(), action, orders: submissions };
+    store.putPosition(owner, position);
+    const outcomes = await Promise.allSettled(legs.map((leg, index) => {
+      const current = contexts.find(candidate => candidate.venue === leg.venue);
+      return current.adapter.submit(current.connection, leg, action === 'close', submissions[index].id);
+    }));
+    position.attempt.orders = outcomes.map((result, index) => result.status === 'fulfilled'
+      ? { ...submissions[index], ...result.value, status: 'confirmed' } : submissions[index]);
+    if (action === 'open' && outcomes.some(result => result.status === 'fulfilled' && dec(result.value.size).gt(0))) {
+      position.everOpen = true;
+    }
+    store.putPosition(owner, position);
+    return reconcile(owner, position);
+  }
+
+  return { quote, execute, refresh: (owner, id) => reconcile(owner, getPosition(owner, id)) };
+}

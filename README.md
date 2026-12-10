@@ -1,6 +1,6 @@
 # Krevfi
 
-Krevfi is a cross-venue funding arbitrage app. This first milestone contains the local landing page, public Funding Radar, and the two-leg size and platform-fee preview.
+Krevfi is a cross-venue funding arbitrage app with a landing page, public Funding Radar and a two-leg trading workflow under development.
 
 ## Run locally
 
@@ -21,8 +21,15 @@ Set `VITE_PRIVY_APP_ID` in `.env.local` to enable sign-in. Add the browser origi
 
 - Funding Radar connects to Lighter, TradeXYZ on Hyperliquid, Ondo, RISEx, Arcus, QFEX and Bullet for native history. Radar ranks pairs with a complete selected window of up to 30 days. Asset listings vary by venue.
 - For Reya, TxFlow and Decibel, set the optional server-side `LORIS_API_KEY` for access to the Loris settlement endpoint. Reya and TxFlow can also report current rates separately. Landing charts and tickers contain labeled illustrative values.
-- The fee preview uses 3 bps on four assumed fills at the entered notional per leg. Exchange fees, depth-based execution costs, credentials, live execution, and live positions are pending.
-- `frontend/` contains the React app and public brand assets. `backend/` contains the funding API. Shared project commands and environment configuration live at the repository root.
+- Create Bot supports QFEX primary-account trading keys and named Hyperliquid API wallets for TradeXYZ. It sizes both legs in the same underlying units and quotes using order-book depth. Positions supports reconciliation and an explicit reduce-only close quote. Remaining venues are read-only in the trading workflow.
+- The platform fee preview uses 3 bps on four assumed fills at the entered notional per leg. Collection and account-specific exchange fee estimates are pending.
+- `frontend/` contains the React app and public brand assets. `backend/` contains the funding and trading APIs. Shared project commands and environment configuration live at the repository root.
 - Logo source URLs are tracked in `frontend/src/brands.json`. Product UI rules are in `DESIGN.md`.
 
 Commit completed changes with a Conventional Commit in English without a parenthesized scope.
+
+## Local trading configuration
+
+Use the values in `.env.example` as a starting point for `.env.local`. Configure `VITE_PRIVY_APP_ID` and set a server-only `KREVFI_CREDENTIAL_KEY` to the output of `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. The local SQLite store under `work/` encrypts account credentials with this key. Keep the key across restarts and run one server process for this database.
+
+Public order books were checked on TradeXYZ testnet and QFEX UAT. Authenticated fills require test accounts with collateral and authorized trading credentials. Order submission is off by default. `KREVFI_ENABLE_ORDERS=true` with `KREVFI_TRADE_NETWORK=testnet` enables test-network submission. Market quotes and venue states can change independently. Refresh both legs from Positions after submission, especially if the request outcome is unknown.
