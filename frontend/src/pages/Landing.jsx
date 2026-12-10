@@ -3,6 +3,8 @@ import { BrandLink } from '../components/BrandLink.jsx';
 import { FireWaves } from '../components/FireWaves.jsx';
 import { FundingPreviewChart } from '../components/FundingPreviewChart.jsx';
 import { LandingFooter } from '../components/LandingFooter.jsx';
+import { LandingSections } from '../components/LandingSections.jsx';
+import '../landing.css';
 
 const rows = [
   ['BTC', 'lighter', 'qfex', '+0.42%', '+21.90%'],
@@ -15,9 +17,12 @@ const ticks = [...rows, ['TSLA', 'arcus', 'ondo', '+0.12%', '+6.26%'],
 
 export function Landing() {
   return <>
-    <header className="topbar"><div className="topbar-inner">
+    <header className="topbar landing-topbar"><div className="topbar-inner container">
       <BrandLink />
-      <nav className="landing-nav" aria-label="Main navigation"><a href="#how-it-works">How it works</a><a className="button compact" href="/app">Open App</a></nav>
+      <nav className="landing-nav" aria-label="Main navigation">
+        <a href="#platform">Platform</a><a href="#how-it-works">How it works</a><a href="#venues">Venues</a>
+      </nav>
+      <a className="button compact" href="/app">Open App</a>
     </div></header>
     <main>
       <section className="hero">
@@ -34,7 +39,7 @@ export function Landing() {
             <div className="chart-legend"><span>Short funding</span><span>Long funding</span><strong>+21.90% <small>APR</small></strong></div>
             <FundingPreviewChart />
             <div className="preview-table-wrap"><table className="preview-table"><thead><tr><th>Asset</th><th>Long</th><th>Short</th><th>7D spread</th><th>APR</th></tr></thead>
-              <tbody>{rows.map(([asset, long, short, spread, apr]) => <tr key={asset}><td><Asset id={asset} /></td><td><Venue id={long} /></td><td><Venue id={short} /></td><td className="number">{spread}</td><td className="number positive">{apr}</td></tr>)}</tbody>
+              <tbody>{rows.map(([asset, long, short, spread, apr]) => <tr key={asset}><td><Asset id={asset} /></td><td><Venue id={long} /></td><td><Venue id={short} /></td><td className="number positive">{spread}</td><td className="number positive">{apr}</td></tr>)}</tbody>
             </table></div>
           </div>
         </div>
@@ -56,6 +61,7 @@ export function Landing() {
           <article><h3>Track the pair</h3><p>See each leg separately, including fills, funding, and any exposure left unmatched.</p></article>
         </div>
       </section>
+      <LandingSections />
     </main>
     <LandingFooter />
   </>;
