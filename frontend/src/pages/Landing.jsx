@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
 import { Asset, Venue } from '../components/MarketIdentity.jsx';
+import { BrandLink } from '../components/BrandLink.jsx';
+import { FireWaves } from '../components/FireWaves.jsx';
 import { FundingPreviewChart } from '../components/FundingPreviewChart.jsx';
-import MoltenMetal from '../vendor/react-bits/MoltenMetal.jsx';
+import { LandingFooter } from '../components/LandingFooter.jsx';
 
 const rows = [
   ['BTC', 'lighter', 'qfex', '+0.42%', '+21.90%'],
@@ -13,24 +14,14 @@ const ticks = [...rows, ['TSLA', 'arcus', 'ondo', '+0.12%', '+6.26%'],
   ['AAPL', 'txflow', 'qfex', '+0.09%', '+4.69%']];
 
 export function Landing() {
-  const [motion, setMotion] = useState(false);
-  useEffect(() => {
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => setMotion(!preference.matches);
-    update();
-    preference.addEventListener('change', update);
-    return () => preference.removeEventListener('change', update);
-  }, []);
   return <>
     <header className="topbar"><div className="topbar-inner">
-      <a className="wordmark" href="/">KREVFI<span>.</span></a>
+      <BrandLink />
       <nav className="landing-nav" aria-label="Main navigation"><a href="#how-it-works">How it works</a><a className="button compact" href="/app">Open App</a></nav>
     </div></header>
     <main>
       <section className="hero">
-        <div className="hero-glow" aria-hidden="true" />
-        {motion && <div className="hero-metal" aria-hidden="true"><MoltenMetal colors={['#5e2016', '#d96432', '#ffb77d']}
-          coreColor="#ffcb96" speed={0.18} brightness={0.82} opacity={0.65} mouseInteraction={false} flareOnClick={false} dpr={1} /></div>}
+        <FireWaves />
         <div className="hero-grid container">
           <div className="hero-copy">
             <p className="eyebrow">Cross-venue funding arbitrage</p>
@@ -66,6 +57,6 @@ export function Landing() {
         </div>
       </section>
     </main>
-    <footer className="footer container"><a className="wordmark" href="/">KREVFI<span>.</span></a><a href="/app">Open App</a></footer>
+    <LandingFooter />
   </>;
 }

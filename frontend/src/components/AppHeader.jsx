@@ -1,9 +1,10 @@
 import { Account, appId } from '../auth/PrivySession.jsx';
 import { phaseTwo } from '../markets.js';
+import { BrandLink } from './BrandLink.jsx';
 
 export function AppHeader({ screen }) {
   return <header className="topbar"><div className="topbar-inner with-app-nav">
-    <a className="wordmark" href="/">KREVFI<span>.</span></a>
+    <BrandLink />
     <nav className="app-nav" aria-label="App navigation">
       {[['radar', 'Funding Radar'], ['trade', 'Pair Trade'], ['positions', 'Positions']].map(([id, name]) =>
         <a href={'#' + id} key={id} aria-current={screen === id ? 'page' : undefined}>{name}</a>)}

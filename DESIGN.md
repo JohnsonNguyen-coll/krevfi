@@ -13,7 +13,7 @@
 - Primary text: `#f6f0eb`. Secondary text: `#aaa39f`. Accent and primary actions: `#ffad78`.
 - Use a sans-serif interface with a monospaced treatment for aligned market values. Show explicit signs and state labels.
 - Use verified venue and asset marks at small uniform sizes with their original proportions. Fall back to text when a mark is unavailable.
-- Keep the animated copper glow, chart preview, and looping ticker on the landing page. Respect reduced-motion settings. Keep application data in a stable reading order.
+- Use React Bits Gradient Waves in red, orange and gold in the landing hero. Keep the chart preview and looping ticker on the landing page. Respect reduced-motion settings. Keep application data in a stable reading order.
 
 ## Funding workflow
 
