@@ -74,6 +74,14 @@ test('disabled submission cannot call a venue', async () => {
   assert.equal(calls.length, 0);
 });
 
+test('an open quote expires when the connected trading account changes', async () => {
+  const { store, service, review, calls } = setup();
+  const quote = await review();
+  store.putConnection(owner, 'qfex', 'replacement-account', { secret: 'test' });
+  await assert.rejects(service.execute(owner, quote.id), /venue account changed/);
+  assert.equal(calls.length, 0);
+});
+
 test('connection ownership is scoped by venue and an account can only belong to one user', () => {
   const { store } = setup();
   assert.equal(store.getConnection(owner, 'qfex').secret, 'test');

@@ -107,7 +107,7 @@ export function pairService(store, adapters, ordersEnabled) {
       legs: planned, slippageBps: cap, expires: now + 25_000,
     };
     if (quotes.size >= 1000) throw new Error('Quote service is busy.');
-    quotes.set(value.id, { owner, value });
+    quotes.set(value.id, { owner, value, accounts: new Map(legs.map(leg => [leg.venue, leg.connection.account])) });
     return value;
   }
 
@@ -151,6 +151,9 @@ export function pairService(store, adapters, ordersEnabled) {
     }));
     const contexts = await context(owner, asset, contextLegs);
     if (expires <= Date.now()) throw new Error('Quote expired before the venue checks finished.');
+    if (contexts.some(leg => pending.accounts.get(leg.venue) !== leg.connection.account)) {
+      throw new Error('A venue account changed. Request a new quote.');
+    }
     if (action === 'open') {
       checkOpen(contexts, asset, owner);
       checkBuyingPower(contexts, legs);
