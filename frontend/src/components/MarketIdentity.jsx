@@ -1,12 +1,12 @@
 import { assetInfo, venues } from '../markets.js';
 
-export function Asset({ id, full = false }) {
-  const asset = assetInfo(id);
+export function Asset({ id, data, full = false }) {
+  const asset = data ?? assetInfo(id);
   return <span className="asset">
     {asset.logo && <img src={asset.logo} alt="" width="24" height="24"
       onError={event => event.currentTarget.hidden = true} />}
     <span className="asset-symbol">{asset.id}</span>
-    {full && <span className="asset-name">{asset.name}</span>}
+    {full && asset.name && asset.name !== id && <span className="asset-name">{asset.name}</span>}
   </span>;
 }
 

@@ -35,35 +35,94 @@ const lighterHost = 'https://mainnet.zklighter.elliot.ai';
 const riseHost = 'https://api.rise.trade';
 const lighterMarkets = memoCatalog(async () => asRows((await requestJson(lighterHost, '/api/v1/orderBooks')).order_books));
 const riseMarkets = memoCatalog(async () => asRows((await requestJson(riseHost, '/v1/markets')).data?.markets));
+const xyzHost = 'https://api.hyperliquid.xyz';
+const qfexHost = 'https://api.qfex.com';
+const ondoHost = 'https://api.ondoperps.xyz';
+const arcusHost = 'https://api.arcus.xyz';
+const bulletHost = 'https://tradingapi.bullet.xyz';
+const xyzMarkets = memoCatalog(async () => asRows((await xyz({ type: 'meta', dex: 'xyz' })).universe));
+const qfexMarkets = memoCatalog(async () => asRows((await requestJson(qfexHost, '/refdata')).data));
+const ondoMarkets = memoCatalog(async () => asRows((await requestJson(ondoHost, '/v1/markets')).result?.perps?.tradingPairs));
+const arcusMarkets = memoCatalog(async () => asRows((await requestJson(arcusHost, '/v1/markets')).markets));
+const bulletMarkets = memoCatalog(async () => asRows((await requestJson(bulletHost, '/fapi/v1/exchangeInfo')).symbols));
 const nanos = ms => String(BigInt(ms) * 1_000_000n);
 const iso = ms => new Date(ms).toISOString();
 
+function xyz(input) {
+  return requestJson(xyzHost, '/info', {}, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  });
+}
+
+const listed = {
+  async tradexyz() { return (await xyzMarkets()).filter(row => !row.isDelisted && row.name.startsWith('xyz:'))
+    .map(row => ({ id: row.name.slice(4), symbol: row.name })); },
+  async lighter() { return (await lighterMarkets()).filter(row => row.market_type === 'perp' && row.status === 'active')
+    .map(row => ({ id: row.symbol, symbol: row.symbol, marketId: row.market_id })); },
+  async ondo() { return (await ondoMarkets()).filter(row => !row.disabled && row.tradingState === 'TRADING' && row.pair?.quote === 'USD')
+    .map(row => ({ id: row.pair.base, symbol: row.market, name: row.longName,
+      logo: /^https:\/\/cache\.enclave\.market\/tokens\/[A-Za-z0-9._-]+\.svg$/.test(row.logoUrl) ? row.logoUrl : undefined })); },
+  async risex() { return (await riseMarkets()).filter(row => row.active && row.quote_asset_symbol === 'USDC')
+    .map(row => ({ id: row.display_base_asset_symbol?.split('/')[0], symbol: row.config?.name,
+      marketId: row.market_id, periodMinutes: amount(row.funding_interval) / 60_000_000_000 })); },
+  async arcus() { return (await arcusMarkets()).filter(row => row.status === 'ONLINE' && row.quoteAsset === 'USD')
+    .map(row => ({ id: row.baseAsset, symbol: row.marketDisplayName, name: row.fullAssetName })); },
+  async qfex() { return (await qfexMarkets()).filter(row => row.status === 'ACTIVE' && row.quote_asset === 'USD')
+    .map(row => ({ id: row.base_asset, symbol: row.symbol })); },
+  async bullet() { return (await bulletMarkets()).filter(row => row.status === 'TRADING' && row.quoteAsset === 'USD')
+    .map(row => ({ id: row.baseAsset, symbol: row.symbol })); },
+  async reya() { return (await reyaMarkets()).filter(row => row.status === 'TRADING' && row.symbol.endsWith('RUSDPERP'))
+    .map(row => ({ id: row.symbol.slice(0, -8), symbol: row.symbol })); },
+  async txflow() { return (await txflowMarkets()).filter(row => !row.delisted && row.quoteCurrency === 'USDC')
+    .map(row => ({ id: row.baseCurrency, symbol: row.name ?? row.baseCurrency })); },
+};
+
+const validAsset = id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(id);
+export const loadMarketCatalog = memoCatalog(async () => {
+  const catalog = new Map();
+  const feeds = await Promise.allSettled(Object.values(listed).map(load => load()));
+  for (const feed of feeds) {
+    if (feed.status !== 'fulfilled') continue;
+    for (const { id, name, logo, symbol } of feed.value) {
+      if (!validAsset(id) || !symbol) continue;
+      const prev = catalog.get(id);
+      catalog.set(id, { id, name: prev?.name ?? name, logo: prev?.logo ?? logo });
+    }
+  }
+  if (!catalog.size) throw new Error('Market listings are unavailable.');
+  return catalog;
+});
+
+async function match(venue, asset) {
+  const matches = (await listed[venue]()).filter(row => row.id === asset.id);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 export const nativeSources = {
   async tradexyz(asset, start, end) {
-    if (asset.coin) return;
-    const symbol = 'xyz:' + asset.id;
-    const payload = await requestJson('https://api.hyperliquid.xyz', '/info', {}, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'fundingHistory', coin: symbol, startTime: start, endTime: end - 1 }),
-    });
+    const market = await match('tradexyz', asset);
+    if (!market) return;
+    const { symbol } = market;
+    const payload = await xyz({ type: 'fundingHistory', coin: symbol, startTime: start, endTime: end - 1 });
     return { symbol, rows: asRows(payload).map(row => ({ time: amount(row.time), rate: amount(row.fundingRate) })) };
   },
 
   async qfex(asset, start, end) {
-    if (asset.coin) return;
-    const symbol = asset.id + '-USD';
-    const payload = await requestJson('https://api.qfex.com', '/funding/' + symbol, {
+    const market = await match('qfex', asset);
+    if (!market) return;
+    const { symbol } = market;
+    const payload = await requestJson(qfexHost, '/funding/' + encodeURIComponent(symbol), {
       intervalMinutes: 60, fromISO: iso(start), toISO: iso(end),
     });
     return { symbol, rows: asRows(payload.data).map(row => ({ time: Date.parse(row.windowStart), rate: amount(row.rate) })) };
   },
 
   async lighter(asset, start, end) {
-    const symbol = asset.id;
-    const market = (await lighterMarkets()).find(row => row.symbol === symbol && row.market_type === 'perp' && row.status === 'active');
+    const market = await match('lighter', asset);
     if (!market) return;
+    const { symbol } = market;
     const payload = await requestJson(lighterHost, '/api/v1/fundings', {
-      market_id: market.market_id, resolution: '1h', start_timestamp: start - hour, end_timestamp: end, count_back: 0,
+      market_id: market.marketId, resolution: '1h', start_timestamp: start - hour, end_timestamp: end, count_back: 0,
     });
     return { symbol, rows: asRows(payload.fundings).map(row => ({
       time: amount(row.timestamp) * 1000,
@@ -72,11 +131,13 @@ export const nativeSources = {
   },
 
   async ondo(asset, start, end) {
-    const symbol = asset.id + '-USD.P';
+    const market = await match('ondo', asset);
+    if (!market) return;
+    const { symbol } = market;
     const rows = [];
     let cursor;
     for (let page = 0; page < 10; page++) {
-      const payload = await requestJson('https://api.ondoperps.xyz', '/v1/perps/funding_rate_history', {
+      const payload = await requestJson(ondoHost, '/v1/perps/funding_rate_history', {
         market: symbol, startTime: start, endTime: end, limit: 500, ...(cursor ? { cursor } : {}),
       });
       rows.push(...asRows(payload.result).map(row => ({ time: Date.parse(row.time), rate: amount(row.fundingRate) })));
@@ -89,34 +150,36 @@ export const nativeSources = {
   },
 
   async arcus(asset, start, end) {
-    const symbol = asset.id + '-USD';
-    const payload = await requestJson('https://api.arcus.xyz', '/v1/fundingRates', {
+    const market = await match('arcus', asset);
+    if (!market) return;
+    const { symbol } = market;
+    const payload = await requestJson(arcusHost, '/v1/fundingRates', {
       market: symbol, limit: 1000, from: start * 1000, to: end * 1000,
     });
     return { symbol, rows: asRows(payload.fundingRates).map(row => ({ time: amount(row.time) / 1000, rate: amount(row.fundingRate) })) };
   },
 
   async risex(asset, start, end) {
-    const market = (await riseMarkets()).find(row => row.active &&
-      row.display_base_asset_symbol?.split('/')[0] === asset.id &&
-      (asset.coin ? row.category === 'crypto' : row.category === 'stocks'));
+    const market = await match('risex', asset);
     if (!market) return;
-    const periodMinutes = amount(market.funding_interval) / 60_000_000_000;
+    const { periodMinutes, symbol } = market;
+    if (!Number.isFinite(periodMinutes) || periodMinutes <= 0) throw new Error('Invalid RISEx funding interval.');
     const rows = [];
     for (let page = 1; page <= 5; page++) {
-      const payload = await requestJson(riseHost, '/v1/markets/id/' + encodeURIComponent(market.market_id) + '/funding-rate-history', {
+      const payload = await requestJson(riseHost, '/v1/markets/id/' + encodeURIComponent(market.marketId) + '/funding-rate-history', {
         start_time: nanos(start), end_time: nanos(end), page, limit: 1000,
       });
       rows.push(...asRows(payload.data?.records).map(row => ({ time: amount(row.end_time) / 1_000_000, rate: amount(row.funding_rate) })));
-      if (!payload.data.has_next_page) return { symbol: market.config.name, rows, periodMinutes };
+      if (!payload.data.has_next_page) return { symbol, rows, periodMinutes };
     }
     throw new Error('RISEx history pagination did not terminate');
   },
 
   async bullet(asset, start, end) {
-    if (!asset.coin) return;
-    const symbol = asset.id + '-USD';
-    const payload = await requestJson('https://tradingapi.bullet.xyz', '/fapi/v1/fundingRate', {
+    const market = await match('bullet', asset);
+    if (!market) return;
+    const { symbol } = market;
+    const payload = await requestJson(bulletHost, '/fapi/v1/fundingRate', {
       symbol, startTime: start * 1000, endTime: end * 1000, limit: Math.min(1000, Math.ceil((end - start) / hour) + 2),
     });
     return { symbol, rows: asRows(payload).map(row => ({ time: amount(row.fundingTime) / 1000, rate: amount(row.fundingRate) })) };
@@ -170,7 +233,6 @@ export async function txflowCurrent(asset) {
 const reyaMarkets = memoCatalog(async () => asRows(await requestJson('https://api.reya.xyz', '/v2/perpMarkets/summary')));
 
 export async function reyaCurrent(asset) {
-  if (!asset.coin) return;
   const market = (await reyaMarkets()).find(row => row.symbol === asset.id + 'RUSDPERP' && row.status === 'TRADING');
   if (!market) return;
   const rate = amount(market.fundingRate);

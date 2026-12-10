@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AppHeader } from '../components/AppHeader.jsx';
 import { FundingRadar } from '../features/funding/FundingRadar.jsx';
+import { useMarketCatalog } from '../features/funding/useMarketCatalog.js';
 import { PairTrade } from '../features/trading/PairTrade.jsx';
 import { Positions } from '../features/trading/Positions.jsx';
 import { TradingSession } from '../features/trading/TradingSession.jsx';
@@ -13,6 +14,7 @@ function getScreen() {
 export function Terminal() {
   const [screen, setScreen] = useState(getScreen);
   const [asset, setAsset] = useState('NVDA');
+  const marketCatalog = useMarketCatalog();
   const [draft, setDraft] = useState({ asset: 'NVDA', long: '', short: '', size: '400' });
   useEffect(() => {
     const navigate = () => setScreen(getScreen());
@@ -27,9 +29,9 @@ export function Terminal() {
     window.location.hash = 'trade';
   }
   return <><AppHeader screen={screen} /><main className="container app-shell">
-    <div hidden={screen !== 'radar'}><FundingRadar create={create} asset={asset} setAsset={setAsset} /></div>
+    <div hidden={screen !== 'radar'}><FundingRadar create={create} asset={asset} setAsset={setAsset} marketCatalog={marketCatalog} /></div>
     <TradingSession>
-      {screen === 'trade' && <PairTrade draft={draft} update={changes => setDraft(current => ({ ...current, ...changes }))} />}
+      {screen === 'trade' && <PairTrade draft={draft} marketCatalog={marketCatalog} update={changes => setDraft(current => ({ ...current, ...changes }))} />}
       {screen === 'positions' && <Positions create={() => create()} />}
     </TradingSession>
   </main></>;

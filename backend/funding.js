@@ -1,6 +1,6 @@
 import { assets, day, venues } from '../frontend/src/markets.js';
 
-import { managedHistories, nativeSources, reyaCurrent, txflowCurrent } from './fundingSources.js';
+import { loadMarketCatalog, managedHistories, nativeSources, reyaCurrent, txflowCurrent } from './fundingSources.js';
 
 const cache = new Map();
 export function normalizeHistory(raw, start, end, now = Date.now(), periodMinutes = 60) {
@@ -46,20 +46,25 @@ async function getSeries(venue, asset, start, end, managed) {
 
 export async function fundingResponse(request, response, next, config = {}) {
   const url = new URL(request.url, 'http://localhost');
-  if (url.pathname !== '/api/funding') return next();
+  if (!['/api/funding', '/api/markets'].includes(url.pathname)) return next();
   const send = (status, body) => {
     response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     response.end(JSON.stringify(body));
   };
   if (request.method !== 'GET') return send(405, { error: 'Use GET.' });
+  if (url.pathname === '/api/markets') {
+    try { return send(200, { assets: [...(await loadMarketCatalog()).values()] }); }
+    catch { return send(503, { error: 'Market listings are unavailable.' }); }
+  }
   const start = Date.parse(url.searchParams.get('start'));
   const end = Date.parse(url.searchParams.get('end'));
   const asset = url.searchParams.get('asset') ?? 'NVDA';
   if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end || end > Date.now() + 60_000
-      || end - start > 30 * day || !assets.some(row => row.id === asset)) {
+      || end - start > 30 * day || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(asset)) {
     return send(400, { error: 'Choose a valid market and a past date range of up to 30 days.' });
   }
-  const market = assets.find(row => row.id === asset);
+  const market = assets.find(row => row.id === asset) ?? (await loadMarketCatalog().catch(() => undefined))?.get(asset);
+  if (!market) return send(404, { error: 'This asset is unavailable in the current market listings.' });
   const key = [asset, start, end].join(':');
   const now = Date.now();
   for (const [entry, value] of cache) if (value.expires <= now) cache.delete(entry);

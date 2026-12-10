@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Asset, Venue } from '../../components/MarketIdentity.jsx';
-import { assets, compareFunding, day, localInput, percent, venues, presetRanges } from '../../markets.js';
+import { compareFunding, day, localInput, percent, venues, presetRanges } from '../../markets.js';
+import { AssetSelect } from '../../components/AssetSelect.jsx';
 import { FundingChart } from './FundingChart.jsx';
 
-export function FundingRadar({ create, asset, setAsset }) {
+export function FundingRadar({ create, asset, setAsset, marketCatalog }) {
   const [period, setPeriod] = useState('7D');
   const [range, setRange] = useState(() => {
     const end = Math.floor(Date.now() / 60_000) * 60_000;
@@ -71,8 +72,7 @@ export function FundingRadar({ create, asset, setAsset }) {
         </div>
         <select aria-label="Filter by venue" value={venue} onChange={event => setVenue(event.target.value)}>
           <option value="">All venues</option>{venues.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select>
-        <select className="search" aria-label="Choose an asset" value={asset} onChange={event => setAsset(event.target.value)}>
-          {assets.map(row => <option key={row.id} value={row.id}>{row.id} · {row.name}</option>)}</select>
+        <AssetSelect className="search" marketCatalog={marketCatalog} value={asset} onChange={setAsset} />
       </div>
       {period === 'Custom' && <form className="custom-range" onSubmit={applyRange}>
         {['start', 'end'].map(key => <label className="form-field" key={key}><span>{key === 'start' ? 'From' : 'To'} · local time</span>
@@ -83,9 +83,9 @@ export function FundingRadar({ create, asset, setAsset }) {
       <p className="table-meta">{new Date(range.start).toLocaleString()} – {new Date(range.end).toLocaleString()}</p>
       {rows.length > 0 ? <div className="table-scroll"><table className="radar-table">
         <thead><tr><th>Asset</th><th>Long venue</th><th>Long funding</th><th>Short venue</th><th>Short funding</th><th>Funding gap</th><th>Historical APR</th><th>Action</th></tr></thead>
-        <tbody>{rows.map(row => <tr key={row.long.venue + row.short.venue}><td><Asset id={row.asset} full /></td>
-          <td><Venue id={row.long.venue} /></td><td className="number">{percent(row.long.total, 4)}</td>
-          <td><Venue id={row.short.venue} /></td><td className="number">{percent(row.short.total, 4)}</td>
+        <tbody>{rows.map(row => <tr key={row.long.venue + row.short.venue}><td><Asset id={row.asset} data={marketCatalog.get(row.asset)} full /></td>
+          <td title={row.long.symbol}><Venue id={row.long.venue} /></td><td className="number">{percent(row.long.total, 4)}</td>
+          <td title={row.short.symbol}><Venue id={row.short.venue} /></td><td className="number">{percent(row.short.total, 4)}</td>
           <td className="number">{percent(row.spread, 4)}</td><td className="number positive">{percent(row.apr)}</td>
           <td><button className="chip" onClick={() => setChartRow(row)}>Chart</button> <button className="chip" onClick={() => create(row)}>Create Bot</button></td></tr>)}</tbody>
       </table></div> : <p className="notice" role="status">{error || (result ? 'No comparable pair with complete settlement data for this selection.' : 'Fetching settled funding…')}</p>}

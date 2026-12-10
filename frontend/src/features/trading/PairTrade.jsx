@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Venue } from '../../components/MarketIdentity.jsx';
-import { assets, estimatePlatformFee, money, venues } from '../../markets.js';
+import { estimatePlatformFee, money, venues } from '../../markets.js';
+import { AssetSelect } from '../../components/AssetSelect.jsx';
 import { OrderQuote } from './OrderQuote.jsx';
 import { TradingAccess, useTrading } from './TradingSession.jsx';
 import { VenueConnection } from './VenueConnection.jsx';
 
-export function PairTrade({ draft, update }) {
+const orderAssets = new Set(['NVDA', 'TSLA', 'AAPL', 'MSFT']);
+
+export function PairTrade({ draft, update, marketCatalog }) {
   const { long, short, asset, size, spread } = draft;
   const { account, config, authenticated, request, reload } = useTrading();
   const [slippageBps, setSlippageBps] = useState('25');
@@ -15,7 +18,7 @@ export function PairTrade({ draft, update }) {
   const fee = estimatePlatformFee(size);
   const funding = fee != null && Number.isFinite(spread) ? Number(size) * spread : null;
   const compatible = long && short && long !== short && (draft.pairKey === long + ':' + short + ':' + asset);
-  const canQuote = authenticated && config?.configured && !assets.find(row => row.id === asset)?.coin &&
+  const canQuote = authenticated && config?.configured && orderAssets.has(asset) &&
     long !== short && [long, short].every(venue => config.venues.includes(venue) && account.connections.includes(venue));
 
   function edit(changes) {
@@ -51,8 +54,8 @@ export function PairTrade({ draft, update }) {
     <section className="terminal-panel">
       <TradingAccess />
       <fieldset className="toolbar trade-fields" disabled={busy}>
-        <label className="form-field"><span>Asset</span><select value={asset} onChange={event => edit({ asset: event.target.value })}>
-          {assets.map(row => <option key={row.id} value={row.id}>{row.id} · {row.name}</option>)}</select></label>
+        <label className="form-field"><span>Asset</span><AssetSelect marketCatalog={marketCatalog} value={asset}
+          onChange={asset => edit({ asset })} /></label>
         <label className="form-field"><span>Target USD per leg</span><input type="number" min="1" step="any" value={size}
           onChange={event => edit({ size: event.target.value })} /></label>
         <label className="form-field"><span>Max slippage, bps</span><input type="number" min="1" max="200" value={slippageBps}
@@ -75,6 +78,7 @@ export function PairTrade({ draft, update }) {
         </dl>
         <div className="trade-actions"><button className="button" disabled={!canQuote || busy} onClick={review}>Review open quote</button></div>
       </div>
+      {!orderAssets.has(asset) && <p className="notice">This asset is available for funding research. Trading is available on supported equity pairs.</p>}
       {error && <p className="notice" role="alert">{error}</p>}
       {quote && canQuote && <OrderQuote quote={quote} busy={busy} enabled={config.enabled} network={config.network} confirm={open} />}
     </section>
