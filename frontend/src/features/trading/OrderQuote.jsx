@@ -21,6 +21,10 @@ export function OrderQuote({ quote, busy, enabled, network, confirm }) {
         <div><dt>Exchange fee</dt><dd>{leg.fee == null ? 'Unavailable' : money(leg.fee)}</dd></div>
       </dl>
     </div>)}</div>
+    {quote.outside?.length > 0 && <p className="notice">
+      Expected to remain outside this pair after Wind Down{' '}
+      {quote.outside.map(leg => venueName(leg.venue) + ' · ' + leg.quantity + ' ' + quote.asset).join(', ')}.
+    </p>}
     {quote.entrySpread && <div className="toolbar">
       <span>Estimated entry spread <strong className={Number(quote.entrySpread.estimated) > 0 ? 'negative' : Number(quote.entrySpread.estimated) < 0 ? 'positive' : undefined}>{money(quote.entrySpread.estimated)}</strong></span>
       <span>At both price limits <strong>{money(quote.entrySpread.worst)}</strong></span>

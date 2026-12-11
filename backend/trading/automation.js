@@ -34,6 +34,9 @@ export function automationService(store, pairs, enabled, now = Date.now) {
     if (position?.status !== 'closed' || position.attempt?.quoteId !== job.closeQuoteId) {
       return pause(owner, job, 'The close needs attention. Review Positions before restarting.');
     }
+    if (position.sizes?.some(size => !dec(size).isZero())) {
+      return pause(owner, job, 'Wind Down closed the pair. A separate venue position remains, so the bot will not reopen.');
+    }
     return save(owner, job, 'waiting', now() + job.reopenMinutes * minute);
   }
 
@@ -106,7 +109,10 @@ export function automationService(store, pairs, enabled, now = Date.now) {
     }
 
     const position = await store.getPosition(owner, job.positionId);
-    if (position?.status !== 'open') return pause(owner, job, 'The position changed. Review Positions before restarting.');
+    const canWindDown = position?.status === 'open' || (position?.status === 'needs_attention' &&
+      position.attempt?.action === 'open' && position.attempt.quoteId === job.positionId &&
+      position.attempt.orders.every(order => order.status === 'confirmed'));
+    if (!canWindDown) return pause(owner, job, 'The position changed. Review Positions before restarting.');
     let quote;
     try {
       quote = await pairs.quote(owner, { positionId: position.id, slippageBps: job.slippageBps }, { background: true });

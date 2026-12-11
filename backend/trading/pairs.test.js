@@ -114,16 +114,34 @@ test('a known pair closed manually on both venues clears after refresh', async (
   assert.ok((await review()).id);
 });
 
-test('Wind Down rejects manually added size above what the pair actually opened', async () => {
-  const { service, review, calls, refreshAfterVenueLag, setVenueSize } = setup({
-    fillSize: (venue, leg, closing) => closing ? undefined : '1',
+test('Wind Down closes 0.06 on both legs and leaves the extra 0.02 at the venue', async () => {
+  const { service, review, calls, setVenueSize } = setup({
+    fillSize: (venue, leg, closing) => closing ? undefined : '0.06',
   });
   const entry = await review();
   const open = await service.execute(owner, entry.id);
-  assert.ok(dec(entry.legs[0].quantity).gt('2'));
-  setVenueSize('tradexyz', '2');
-  const refreshed = await refreshAfterVenueLag(open);
-  await assert.rejects(service.quote(owner, { positionId: refreshed.id, slippageBps: 25 }), /positions or open orders/);
+  setVenueSize('tradexyz', '0.08');
+  const closing = await service.quote(owner, { positionId: open.id, slippageBps: 25 });
+  assert.deepEqual(closing.legs.map(leg => leg.quantity), ['0.06', '0.06']);
+  assert.deepEqual(closing.outside, [{ venue: 'tradexyz', quantity: '0.02' }]);
+  const result = await service.execute(owner, closing.id);
+  assert.equal(result.status, 'closed');
+  assert.deepEqual(result.sizes, ['0.02', '0']);
+  assert.deepEqual(result.closeCaps, ['0', '0']);
+  assert.ok(calls.slice(2).every(call => call.reduceOnly && call.quantity === '0.06'));
+  assert.equal(calls.length, 4);
+});
+
+test('Wind Down requires a new quote if the outside position changes after review', async () => {
+  const { service, review, calls, setVenueSize } = setup({
+    fillSize: (venue, leg, closing) => closing ? undefined : '0.06',
+  });
+  const entry = await review();
+  const open = await service.execute(owner, entry.id);
+  setVenueSize('tradexyz', '0.08');
+  const closing = await service.quote(owner, { positionId: open.id, slippageBps: 25 });
+  setVenueSize('tradexyz', '0.07');
+  await assert.rejects(service.execute(owner, closing.id), /Position size changed/);
   assert.equal(calls.length, 2);
 });
 
@@ -264,6 +282,30 @@ test('Wind Down closes only the confirmed remainder at the original price limit'
   assert.equal(store.getPosition(owner, position.id).attempt.orders.at(-1).followUp, true);
 });
 
+test('Wind Down follow-up fills only the remaining managed size when the venue holds extra', async () => {
+  let longCloses = 0;
+  const { service, review, calls, setVenueSize } = setup({
+    fillSize: (venue, leg, closing) => {
+      if (!closing) return '0.06';
+      if (venue === 'tradexyz' && ++longCloses === 1) return '0.04';
+    },
+  });
+  const entry = await review();
+  const open = await service.execute(owner, entry.id);
+  setVenueSize('tradexyz', '0.08');
+  const closing = await service.quote(owner, { positionId: open.id, slippageBps: 25 });
+  const result = await service.execute(owner, closing.id);
+  const order = calls.at(-1);
+  assert.equal(calls.length, 5);
+  assert.equal(order.venue, 'tradexyz');
+  assert.equal(order.quantity, '0.02');
+  assert.equal(order.limit, closing.legs[0].limit);
+  assert.equal(order.reduceOnly, true);
+  assert.deepEqual(result.sizes, ['0.02', '0']);
+  assert.deepEqual(result.closeCaps, ['0', '0']);
+  assert.equal(result.status, 'closed');
+});
+
 test('Wind Down preserves the original limit when the remaining book moves beyond it', async () => {
   let repriced = false;
   const { service, review, calls } = setup({
@@ -304,7 +346,7 @@ test('Wind Down stops after one follow-up if the remainder still does not fill',
 });
 
 async function scheduledBot(options) {
-  const { service, store, calls } = setup(options);
+  const { service, store, calls, setVenueSize, refreshAfterVenueLag } = setup(options);
   let clock = Date.now();
   const automation = automationService(store, service, true, () => clock);
   const quote = await service.quote(owner, {
@@ -312,7 +354,7 @@ async function scheduledBot(options) {
     automation: { holdMinutes: 5, reopenMinutes: 2 },
   });
   const job = await automation.start(owner, quote.id);
-  return { automation, job, store, calls, service, setTime: value => { clock = value; } };
+  return { automation, job, store, calls, service, setVenueSize, refreshAfterVenueLag, setTime: value => { clock = value; } };
 }
 
 test('Automatic holds, winds down and reopens the same pair on its saved schedule', async () => {
@@ -365,6 +407,22 @@ test('an existing Automatic bot can close and pauses before reopening without a 
   assert.equal(waiting.status, 'waiting');
   setTime(waiting.nextAt);
   assert.equal((await automation.advance(owner, job.id)).status, 'paused');
+  assert.equal(calls.length, 4);
+});
+
+test('Automatic winds down the pair and pauses before reopening if a separate venue position remains', async () => {
+  const { automation, job, store, setTime, calls, setVenueSize, refreshAfterVenueLag } = await scheduledBot({
+    fillSize: (venue, leg, closing) => closing ? undefined : '0.06',
+  });
+  setVenueSize('tradexyz', '0.08');
+  assert.equal((await refreshAfterVenueLag(store.getPosition(owner, job.positionId))).status, 'needs_attention');
+  setTime(job.nextAt);
+  const paused = await automation.advance(owner, job.id);
+  const position = store.getPosition(owner, job.positionId);
+  assert.equal(position.status, 'closed');
+  assert.deepEqual(position.sizes, ['0.02', '0']);
+  assert.equal(paused.status, 'paused');
+  assert.equal(paused.nextAt, null);
   assert.equal(calls.length, 4);
 });
 

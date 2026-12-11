@@ -8,7 +8,7 @@ import { TradingAccess, useTrading } from './TradingSession.jsx';
 
 const statuses = {
   opening: 'Opening · awaiting confirmation', closing: 'Closing · awaiting confirmation', open: 'Hedged',
-  needs_attention: 'Needs attention · check both venues', closed: 'Closed', no_fill: 'No fill',
+  needs_attention: 'Needs attention · check both venues', closed: 'Pair closed', no_fill: 'No fill',
 };
 
 function PositionCard({ position, marketCatalog }) {
@@ -69,7 +69,9 @@ function PositionCard({ position, marketCatalog }) {
       const reported = position.attempt?.orders.find(order => order.venue === leg.venue && order.status === 'confirmed');
       return <div className="leg" key={leg.venue}>
         <strong>{venueName(leg.venue)} · {leg.side === 'buy' ? 'Long' : 'Short'}</strong>
-        <p className="notice">Position size {position.sizes?.[index] ?? '—'}</p>
+        <p className="notice">{finished ? 'Last reported venue size' : 'Venue position size'} {position.sizes?.[index] ?? '—'}</p>
+        {position.closeCaps?.[index] != null && Math.abs(Number(position.sizes?.[index])) > Number(position.closeCaps[index]) &&
+          <p className="notice">Remaining in this pair {position.closeCaps[index]} {position.asset}</p>}
         {reported?.size != null && <p className="notice">Confirmed fill {reported.size} {position.asset}</p>}
       </div>;
     })}</div>
@@ -83,7 +85,7 @@ function PositionCard({ position, marketCatalog }) {
       {Number.isFinite(net) && net !== 0 && <p className="notice negative">
         Net exposure {net > 0 ? 'long' : 'short'} {Math.abs(net).toLocaleString('en-US', { maximumFractionDigits: 12 })} {position.asset}.
       </p>}
-      <p className="notice">Refresh both venues before reviewing a reduce-only close. It uses the positions currently reported by the venues.</p>
+      <p className="notice">Wind Down reviews both venues and closes up to the size remaining in this pair.</p>
     </>}
     {!finished && <div className="toolbar">
       <button className="button secondary compact" disabled={busy} onClick={() => run('refresh', { id: position.id })}>Refresh status</button>

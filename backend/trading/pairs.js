@@ -37,23 +37,25 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     }
   }
 
-  function checkClose(position, legs) {
+  function closeSizes(position, legs) {
     if (position.status === 'opening' || position.status === 'closing' || !active(position)) throw new Error('Refresh the pair first.');
-    for (const [index, { state }] of legs.entries()) {
+    return legs.map(({ state }, index) => {
       const size = sizeOf(state);
-      if (position.attempt?.orders.every(order => order.status === 'confirmed') &&
-          Date.now() - position.attempt.time < 12_000 && position.sizes && !size.eq(position.sizes[index])) {
-        throw new Error('Venue position data is catching up to the confirmed fills. Try again shortly.');
-      }
       const openingLeg = position.legs[index];
-      const confirmedOpening = position.attempt?.action === 'open' && position.attempt.orders
-        .find(order => order.venue === openingLeg.venue && order.status === 'confirmed');
-      const managedSize = position.closeCaps?.[index] ?? confirmedOpening?.size ?? openingLeg.quantity;
-      if (state.openOrders || size.abs().gt(managedSize) ||
-        (openingLeg.side === 'buy' ? size.lt(0) : size.gt(0))) {
+      if (state.openOrders || (openingLeg.side === 'buy' ? size.lt(0) : size.gt(0))) {
         throw new Error('Venue positions or open orders no longer match this pair.');
       }
-    }
+      const recent = position.attempt?.orders.every(order => order.status === 'confirmed') &&
+        Date.now() - position.attempt.time < 12_000;
+      if (recent && position.sizes && !size.eq(position.sizes[index]) &&
+          !(position.attempt.action === 'open' && size.abs().gt(dec(position.sizes[index]).abs()))) {
+        throw new Error('Venue position data is catching up to the confirmed fills. Try again shortly.');
+      }
+      const confirmedOpening = position.attempt?.action === 'open' && position.attempt.orders
+        .find(order => order.venue === openingLeg.venue && order.status === 'confirmed');
+      const managed = dec(position.closeCaps?.[index] ?? confirmedOpening?.size ?? openingLeg.quantity);
+      return size.abs().gt(managed) ? managed : size.abs();
+    });
   }
 
   function quoteLeg(leg, quantity, cap, reduceOnly = false) {
@@ -96,7 +98,7 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       throw new Error('Choose two distinct venues that offer compatible order entry for this asset.');
     }
     const legs = await context(owner, asset, sideByVenue);
-    let planned;
+    let planned, venueSizes, outside;
     if (action === 'open') {
       const target = Number(input.notional);
       if (!Number.isFinite(target) || target <= 0 || target > 100_000) throw new Error('Enter a valid target notional.');
@@ -106,18 +108,23 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       planned = legs.map(leg => quoteLeg(leg, quantity, cap));
       checkBuyingPower(legs, planned);
     } else {
-      checkClose(position, legs);
-      planned = legs.flatMap(leg => {
-        const size = sizeOf(leg.state).abs();
-        return size.isZero() ? [] : [quoteLeg(leg, size.toFixed(), cap, true)];
+      const amounts = closeSizes(position, legs);
+      venueSizes = {};
+      outside = legs.flatMap((leg, index) => {
+        const size = sizeOf(leg.state);
+        venueSizes[leg.venue] = size.toFixed();
+        const extra = size.abs().minus(amounts[index]);
+        return extra.gt(0) ? [{ venue: leg.venue, quantity: extra.toFixed() }] : [];
       });
-      if (!planned.length) throw new Error('The venue accounts are flat. Refresh the pair to reconcile it.');
+      planned = legs.flatMap((leg, index) => amounts[index].isZero() ? [] : [quoteLeg(leg, amounts[index].toFixed(), cap, true)]);
+      if (!planned.length) throw new Error('No managed position remains. Refresh the pair to reconcile it.');
     }
     const now = Date.now();
     const value = {
       id: randomUUID(), asset, action, positionId: position?.id,
       legs: planned, slippageBps: cap, expires: now + 25_000,
     };
+    if (action === 'close' && outside.length) value.outside = outside;
     if (action === 'open') {
       if (!background && input.automation) {
         const { holdMinutes, reopenMinutes } = input.automation;
@@ -135,7 +142,7 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       };
     }
     for (const leg of planned) orderBooks?.warm(leg.venue, leg);
-    await store.putQuote(background ? 'automation:' + owner : owner, { value, accounts: Object.fromEntries(legs.map(leg => [leg.venue, leg.connection.account])) });
+    await store.putQuote(background ? 'automation:' + owner : owner, { value, accounts: Object.fromEntries(legs.map(leg => [leg.venue, leg.connection.account])), venueSizes });
     return value;
   }
 
@@ -154,7 +161,9 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       const currentAttempt = position.attempt;
       const confirmed = currentAttempt?.orders.every(order => order.status === 'confirmed');
       position.sizes = sizes.map(size => size.toFixed());
-      if (states.some(state => state.openOrders)) position.status = 'needs_attention';
+      const managedClosed = currentAttempt?.action === 'close' && position.closeCaps?.every(size => dec(size).isZero());
+      if (confirmed && managedClosed) position.status = 'closed';
+      else if (states.some(state => state.openOrders)) position.status = 'needs_attention';
       else if (flat && confirmed && (currentAttempt.action === 'close' || position.everOpen)) position.status = 'closed';
       else if (flat && confirmed && !position.everOpen) position.status = 'no_fill';
       else if (flat) position.status = 'needs_attention';
@@ -187,9 +196,9 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     return submission;
   }
 
-  async function finishRemainingClose(owner, position, context, originalLeg, size) {
+  async function finishRemainingClose(owner, position, context, originalLeg, size, index) {
     const deadline = position.attempt.time + closeFollowUpWindow;
-    const leg = { ...originalLeg, quantity: size.abs().toFixed() };
+    const leg = { ...originalLeg, quantity: position.closeCaps[index] };
     const { adapter, connection, venue } = context;
     let market;
     try {
@@ -229,7 +238,9 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     }
     const result = await submitLeg({ adapter, connection, market }, leg, true, submission);
     position.attempt.orders[position.attempt.orders.length - 1] = result;
-    return result.status === 'confirmed' ? size.plus(dec(result.size).mul(leg.side === 'buy' ? 1 : -1)) : size;
+    if (result.status !== 'confirmed') return size;
+    position.closeCaps[index] = dec(position.closeCaps[index]).minus(result.size).toFixed();
+    return size.plus(dec(result.size).mul(leg.side === 'buy' ? 1 : -1));
   }
 
   async function execute(owner, id, { startAutomatic = false, background = false } = {}) {
@@ -265,8 +276,10 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       await checkOpen(contexts, asset, owner);
       checkBuyingPower(contexts, legs);
     } else {
-      checkClose(position, contexts);
-      if (contexts.some(({ venue, state }) => !sizeOf(state).abs().eq(legs.find(leg => leg.venue === venue)?.quantity ?? '0'))) {
+      const amounts = closeSizes(position, contexts);
+      if (contexts.some(({ venue, state }, index) =>
+        !amounts[index].eq(legs.find(leg => leg.venue === venue)?.quantity ?? '0') ||
+        (pending.venueSizes && !sizeOf(state).eq(pending.venueSizes[venue])))) {
         throw new Error('Position size changed. Request a new close quote.');
       }
     }
@@ -276,7 +289,7 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     }
     if (expires <= Date.now()) throw new Error('Quote expired before order submission.');
     const submissions = legs.map(leg => ({ venue: leg.venue, id: orderId(), status: 'unknown' }));
-    if (action === 'close') position.closeCaps = contexts.map(({ state }) => sizeOf(state).abs().toFixed());
+    position.closeCaps = contexts.map(({ venue }) => legs.find(leg => leg.venue === venue)?.quantity ?? '0');
     position.status = action === 'open' ? 'opening' : 'closing';
     position.attempt = { time: Date.now(), action, quoteId: id, orders: submissions };
     await store.putPosition(owner, position);
@@ -286,10 +299,8 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       if (result.status !== 'confirmed') return;
       position.attempt.orders[index] = result;
       if (action === 'open' && dec(result.size).gt(0)) position.everOpen = true;
-      if (action === 'close') {
-        const slot = contexts.indexOf(current);
-        position.closeCaps[slot] = dec(position.closeCaps[slot]).minus(result.size).toFixed();
-      }
+      const slot = contexts.indexOf(current);
+      position.closeCaps[slot] = action === 'open' ? result.size : dec(position.closeCaps[slot]).minus(result.size).toFixed();
       await store.putPosition(owner, position);
     }));
     const writeFailure = results.find(result => result.status === 'rejected');
@@ -304,18 +315,18 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       return order ? before.plus(dec(order.size).mul(leg.side === 'buy' ? 1 : -1)) : before;
     });
     position.sizes = sizes.map(size => size.toFixed());
-    if (action === 'close' && legs.length === 2 && sizes.filter(size => size.isZero()).length === 1) {
-      const index = sizes.findIndex(size => !size.isZero());
+    if (action === 'close' && legs.length === 2 && position.closeCaps.filter(size => dec(size).isZero()).length === 1) {
+      const index = position.closeCaps.findIndex(size => !dec(size).isZero());
       const context = contexts[index];
       const leg = legs.find(candidate => candidate.venue === context.venue);
-      sizes[index] = await finishRemainingClose(owner, position, context, leg, sizes[index]);
+      sizes[index] = await finishRemainingClose(owner, position, context, leg, sizes[index], index);
       position.sizes[index] = sizes[index].toFixed();
     }
     const flat = sizes.every(size => size.isZero());
     if (action === 'close') {
-      position.closeCaps = sizes.map(size => size.abs().toFixed());
+      const complete = position.closeCaps.every(size => dec(size).isZero());
       const pending = position.attempt.orders.some(order => order.status === 'unknown');
-      position.status = pending ? 'closing' : flat ? 'closed' : 'needs_attention';
+      position.status = pending ? 'closing' : complete ? 'closed' : 'needs_attention';
     } else if (flat) position.status = 'no_fill';
     else position.status = sizes[0].eq(sizes[1].negated()) ? 'open' : 'needs_attention';
     await store.putPosition(owner, position);
