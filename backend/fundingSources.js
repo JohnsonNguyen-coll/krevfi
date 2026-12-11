@@ -1,3 +1,6 @@
+import { decibelMarketAddress, decodeDecibelFunding, isFreshDecibelRate } from './fundingDecibel.js';
+import { readQfexFunding } from './fundingQfex.js';
+
 const hour = 3_600_000;
 
 export async function requestJson(host, path, params = {}, options = {}) {
@@ -245,6 +248,48 @@ const xyzContexts = memoCatalog(() => xyz({ type: 'metaAndAssetCtxs', dex: 'xyz'
 const riseCurrentMarkets = memoCatalog(async () => asRows((await requestJson(riseHost, '/v1/markets')).data?.markets), 25_000);
 const arcusCurrentMarkets = memoCatalog(async () => asRows((await requestJson(arcusHost, '/v1/markets')).markets), 25_000);
 
+const aptosHost = 'https://fullnode.mainnet.aptoslabs.com';
+const aptosPageSize = 100;
+const decibelRecentRates = new Map();
+
+function loadAptosTransactions(params) {
+  return requestJson(aptosHost, '/v1/transactions', { limit: aptosPageSize, ...params }).then(asRows);
+}
+
+async function readPriorAptosPages(firstVersion, offsets) {
+  const pages = await Promise.allSettled(offsets.map(offset => loadAptosTransactions({
+    start: firstVersion - offset * aptosPageSize,
+  })));
+  return pages.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+}
+
+function saveDecibelRates(pages) {
+  for (const [address, rate] of decodeDecibelFunding(pages)) {
+    if (rate.time > (decibelRecentRates.get(address)?.time ?? 0)) decibelRecentRates.set(address, rate);
+  }
+  for (const [address, rate] of decibelRecentRates) {
+    if (!isFreshDecibelRate(rate)) decibelRecentRates.delete(address);
+  }
+}
+
+const decibelSnapshot = memoCatalog(async () => {
+  const latest = await loadAptosTransactions();
+  const firstVersion = amount(latest[0]?.version);
+  if (!Number.isSafeInteger(firstVersion) || firstVersion < aptosPageSize * 9) {
+    throw new Error('Aptos returned no recent transactions.');
+  }
+  // Decibel updates its markets in separate transactions. Share the
+  // lookback across asset requests and read older pages only on a miss.
+  saveDecibelRates([latest, ...await readPriorAptosPages(firstVersion, [1, 2, 3, 4])]);
+  let older;
+  return {
+    readOlder() {
+      older ??= readPriorAptosPages(firstVersion, [5, 6, 7, 8, 9]).then(saveDecibelRates);
+      return older;
+    },
+  };
+}, 25_000);
+
 export const currentSources = {
   async lighter(asset) {
     const market = await match('lighter', asset);
@@ -257,6 +302,18 @@ export const currentSources = {
     const [meta, contexts] = await xyzContexts();
     const index = asRows(meta.universe).findIndex(row => !row.isDelisted && row.name === 'xyz:' + asset.id);
     return { rate: amount(contexts[index]?.funding), periodMinutes: 60 };
+  },
+  async ondo(asset) {
+    const market = await match('ondo', asset);
+    if (!market) return;
+    const { result } = await requestJson(ondoHost, '/v1/perps/funding_rates', { market: market.symbol });
+    if (result?.market === market.symbol) return { rate: amount(result.rate), periodMinutes: 60 };
+  },
+  async qfex(asset) {
+    const market = await match('qfex', asset);
+    if (!market) return;
+    const rate = await readQfexFunding(market.symbol);
+    return { rate, periodMinutes: 60 };
   },
   async risex(asset) {
     const market = await match('risex', asset);
@@ -272,6 +329,13 @@ export const currentSources = {
     return { rate: amount(row?.nextFundingRate), periodMinutes: 60 };
   },
   txflow: txflowCurrent,
+  async decibel(asset) {
+    const address = decibelMarketAddress(asset.id);
+    const snapshot = await decibelSnapshot().catch(() => null);
+    if (!isFreshDecibelRate(decibelRecentRates.get(address))) await snapshot?.readOlder();
+    const rate = decibelRecentRates.get(address);
+    if (isFreshDecibelRate(rate)) return rate;
+  },
   async bullet(asset) {
     const market = await match('bullet', asset);
     if (!market) return;

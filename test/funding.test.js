@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { compareFunding, day, estimatePlatformFee } from '../frontend/src/markets.js';
 import { normalizeHistory } from '../backend/funding.js';
 import { currentSources } from '../backend/fundingSources.js';
+import { decibelMarketAddress, decibelPriceEvent, decodeDecibelFunding } from '../backend/fundingDecibel.js';
 
 const hour = day / 24;
 const start = Date.parse('2026-11-01T00:00:00Z');
@@ -68,4 +69,46 @@ test('converts the Reya hourly percentage to a fractional rate', async t => {
   const { rate, periodMinutes } = await currentSources.reya({ id: 'ETH' });
   assert.equal(rate, 0.0000125);
   assert.equal(periodMinutes, 60);
+});
+
+test('queries the listed Ondo market and preserves its zero current funding rate', async t => {
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url.pathname === '/v1/markets') return Response.json({
+      result: { perps: { tradingPairs: [
+        { market: 'NVDA-USD.P', pair: { base: 'NVDA', quote: 'USD' }, tradingState: 'TRADING' },
+      ] } },
+    });
+    assert.equal(url.pathname, '/v1/perps/funding_rates');
+    assert.equal(url.searchParams.get('market'), 'NVDA-USD.P');
+    return Response.json({ result: { market: 'NVDA-USD.P', rate: '0' } });
+  });
+  assert.deepEqual(await currentSources.ondo({ id: 'NVDA' }), { rate: 0, periodMinutes: 60 });
+});
+
+test('decodes the newest fresh Decibel event and keeps the signed funding rate', () => {
+  const address = decibelMarketAddress('NVDA');
+  assert.equal(address, 'ba75819769a69d5d98fbc038ab964bea5ac691168bdcbb0a8815412c60527bb6');
+  const now = 1_796_967_600_000;
+  const event = (market, dailyRate, age) => ({
+    type: decibelPriceEvent,
+    data: {
+      __variant__: 'V2',
+      market: { inner: '0x' + market },
+      funding: {
+        instant_daily_funding_rate: dailyRate,
+        funding_period_us: '3600000000',
+        outstanding_funding_timestamp_us: String((now - age) * 1000),
+      },
+    },
+  });
+  const rates = decodeDecibelFunding([
+    [{ events: [event(address, '-600', 3000), event(decibelMarketAddress('ETH'), '0', 2000)] }],
+    [{ events: [event(address, '300', 9000), event(decibelMarketAddress('BTC'), '300', 121000)] }],
+  ], now);
+  const { rate, periodMinutes, time } = rates.get(address);
+  assert.ok(Math.abs(rate - (-0.000025)) < 1e-12);
+  assert.equal(periodMinutes, 60);
+  assert.equal(time, now - 3000);
+  assert.equal(rates.get(decibelMarketAddress('ETH')).rate, 0);
+  assert.equal(rates.has(decibelMarketAddress('BTC')), false);
 });
