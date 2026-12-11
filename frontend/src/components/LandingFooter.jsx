@@ -19,7 +19,7 @@ export function LandingFooter() {
         <a href="#how-it-works">How it works</a>
         <a href="#venues">Venue coverage</a>
         <a href="#faq">Funding essentials</a>
-        <a href="/app#positions">Positions</a>
+        <a href="/app/positions">Positions</a>
       </nav>
     </div>
     <div className="container footer-bottom"><span>© {new Date().getFullYear()} Krevfi</span></div>

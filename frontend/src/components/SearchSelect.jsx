@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { appNavigationEvent } from '../appRoutes.js';
 import { pageCount, Pagination } from './Pagination.jsx';
 
 const pageSize = 8;
@@ -48,11 +49,13 @@ export function SearchSelect({ label, placeholder, options, value, onChange, ren
     }
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', place);
-    window.addEventListener('hashchange', onNavigate);
+    window.addEventListener('popstate', onNavigate);
+    window.addEventListener(appNavigationEvent, onNavigate);
     return () => {
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', place);
-      window.removeEventListener('hashchange', onNavigate);
+      window.removeEventListener('popstate', onNavigate);
+      window.removeEventListener(appNavigationEvent, onNavigate);
     };
   }, [open]);
 

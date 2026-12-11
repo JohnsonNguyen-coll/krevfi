@@ -6,32 +6,32 @@ import { useMarketCatalog } from '../features/funding/useMarketCatalog.js';
 import { PairTrade } from '../features/trading/PairTrade.jsx';
 import { Positions } from '../features/trading/Positions.jsx';
 import { TradingSession } from '../features/trading/TradingSession.jsx';
+import { appNavigationEvent, appScreenFromLocation, navigateApp } from '../appRoutes.js';
 import '../interface.css';
 
-function getScreen() {
-  const screen = window.location.hash.slice(1);
-  return screen === 'trade' || screen === 'positions' ? screen : 'radar';
-}
-
 export function Terminal() {
-  const [screen, setScreen] = useState(getScreen);
+  const [screen, setScreen] = useState(appScreenFromLocation);
   const [asset, setAsset] = useState('NVDA');
   const marketCatalog = useMarketCatalog();
   const [draft, setDraft] = useState({ asset: 'NVDA', long: '', short: '', size: '400' });
   useEffect(() => {
     const navigate = () => {
-      setScreen(getScreen());
+      setScreen(appScreenFromLocation());
       window.scrollTo(0, 0);
     };
-    window.addEventListener('hashchange', navigate);
-    return () => window.removeEventListener('hashchange', navigate);
+    window.addEventListener('popstate', navigate);
+    window.addEventListener(appNavigationEvent, navigate);
+    return () => {
+      window.removeEventListener('popstate', navigate);
+      window.removeEventListener(appNavigationEvent, navigate);
+    };
   }, []);
   function create(row) {
     setDraft(previous => row ? {
       ...previous, asset: row.asset, long: row.long.venue, short: row.short.venue, spread: row.spread, apr: row.apr,
       pairKey: row.long.venue + ':' + row.short.venue + ':' + row.asset,
     } : { ...previous, asset, long: '', short: '', spread: null, apr: null, pairKey: null });
-    window.location.hash = 'trade';
+    navigateApp('trade');
   }
   return <div className="terminal-layout"><AppHeader screen={screen} /><main className="container app-shell">
     <div hidden={screen !== 'radar'}><FundingRadar create={create} asset={asset} setAsset={setAsset} marketCatalog={marketCatalog} /></div>

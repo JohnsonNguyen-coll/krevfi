@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { appRoutes, followAppLink, navigateApp } from '../../appRoutes.js';
 import { estimatePlatformFee } from '../../markets.js';
 import { AssetSelect } from '../../components/AssetSelect.jsx';
 import { OrderQuote } from './OrderQuote.jsx';
@@ -47,7 +48,7 @@ export function PairTrade({ draft, update, marketCatalog }) {
     try {
       await request('execute', { id: quote.id });
       await reload();
-      window.location.hash = 'positions';
+      navigateApp('positions');
     } catch (failure) {
       setError(failure.message);
       setQuote(null);
@@ -57,7 +58,7 @@ export function PairTrade({ draft, update, marketCatalog }) {
   return <>
     <section className="app-title"><div><p className="eyebrow">Funding arbitrage</p><h1>Create Bot</h1>
       <p>Choose an asset, size both legs and review the quote before submitting.</p></div>
-      <a href="#radar" className="button secondary compact">Funding Radar</a>
+      <a href={appRoutes.radar} onClick={event => followAppLink(event, "radar")} className="button secondary compact">Funding Radar</a>
     </section>
     <div className="trade-layout">
       <section className="terminal-panel trade-editor" aria-label="Pair configuration">
