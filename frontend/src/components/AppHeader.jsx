@@ -14,6 +14,6 @@ export function AppHeader({ screen }) {
       <HeaderDropdown label="More" align="end" key={screen}>{phaseTwo.map(name =>
         <div className="header-dropdown-row" key={name}><span>{name}</span><small>Coming soon</small></div>)}</HeaderDropdown>
     </nav>
-    {appId ? <Account /> : <button className="button secondary compact" disabled title="Add a Privy app ID to enable sign-in">Sign in</button>}
+    {appId ? <Account /> : <button className="button compact app-sign-in" disabled title="Add a Privy app ID to enable sign-in">Sign in</button>}
   </div></header>;
 }

@@ -15,7 +15,7 @@ export function Account() {
   const label = user?.email?.address ?? (address ? address.slice(0, 6) + '…' + address.slice(-4) : 'Account');
   return authenticated
     ? <HeaderDropdown label={label} align="end"><button className="button secondary compact" onClick={logout}>Sign out</button></HeaderDropdown>
-    : <button className="button secondary compact" disabled={!ready} onClick={login}>Sign in</button>;
+    : <button className="button compact app-sign-in" disabled={!ready} onClick={login}>Sign in</button>;
 }
 export function PrivySession({ children }) {
   return appId ? <PrivyProvider appId={appId} config={authConfig}>{children}</PrivyProvider> : children;
