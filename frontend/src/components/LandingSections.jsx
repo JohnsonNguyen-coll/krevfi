@@ -1,5 +1,6 @@
 import { venues } from '../markets.js';
 import { Venue } from './MarketIdentity.jsx';
+import { LandingFaq } from './LandingFaq.jsx';
 
 const modules = [
   { id: 'market-making', title: 'Market Making', description: 'Quote both sides of an order book and manage inventory as orders fill.',
@@ -8,12 +9,6 @@ const modules = [
     terms: ['Yield sources', 'Capital requirements'] },
   { id: 'rewards', title: 'Rewards', description: 'Track venue programs, eligibility and the activity each program counts.',
     terms: ['Venue programs', 'Eligibility'] },
-];
-
-const questions = [
-  ['What is a funding rate?', 'A recurring payment between long and short perpetual positions. A positive rate generally means longs pay shorts. A negative rate reverses the direction.'],
-  ['What does historical APR show?', 'It annualizes the funding difference over your selected past window on one leg’s notional. Fees, slippage and future changes in funding affect what a trade actually earns.'],
-  ['What can happen if only one leg fills?', 'The pair may be exposed to the asset price until the other leg fills or you reduce the unmatched position. The Positions screen shows the status of each leg.'],
 ];
 
 export function LandingSections() {
@@ -48,14 +43,7 @@ export function LandingSections() {
         <p>See where each asset is listed and how much settled funding history is available. Trading coverage varies by venue.</p></div>
       <ul className="venue-directory">{venues.map(venue => <li key={venue.id}><Venue id={venue.id} /></li>)}</ul>
     </section>
-    <section id="faq" className="landing-section faq-section">
-      <div className="container faq-grid">
-        <div className="section-intro"><p className="eyebrow">Funding essentials</p><h2>Before you open a pair.</h2></div>
-        <div className="faq-list">{questions.map(([question, answer]) => <details key={question}>
-          <summary>{question}</summary><p>{answer}</p>
-        </details>)}</div>
-      </div>
-    </section>
+    <LandingFaq />
     <section className="container landing-cta">
       <div><h2>Find your next funding pair.</h2><p>Start with an asset and a date range.</p></div>
       <a className="button" href="/app">Open App</a>
