@@ -107,6 +107,7 @@
 .header-dropdown-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 5px; }
 .header-dropdown-row small { color: var(--muted); }
 .asset img { flex: none; }
+.radar-views { gap: 8px; padding-block: 10px; }
 .radar-asset { width: min(310px, 100%); margin-left: auto; }
 
 .pagination {

@@ -1,8 +1,10 @@
 import { assets, day, venues } from '../frontend/src/markets.js';
 
-import { loadMarketCatalog, managedHistories, nativeSources, reyaCurrent, txflowCurrent } from './fundingSources.js';
+import { currentSources, loadMarketCatalog, managedHistories, nativeSources, reyaCurrent, txflowCurrent } from './fundingSources.js';
 
 const cache = new Map();
+const currentCache = new Map();
+const validAsset = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 export function normalizeHistory(raw, start, end, now = Date.now(), periodMinutes = 60) {
   const interval = periodMinutes * 60_000;
   const bucket = new Map();
@@ -44,9 +46,32 @@ async function getSeries(venue, asset, start, end, managed) {
   }
 }
 
+async function readCurrentRates(market) {
+  const now = Date.now();
+  for (const [id, entry] of currentCache) if (entry.expires <= now) currentCache.delete(id);
+  const cached = currentCache.get(market.id);
+  if (cached) return cached.snapshot;
+  const snapshot = (async () => {
+    const feeds = Object.entries(currentSources);
+    const values = await Promise.allSettled(feeds.map(async ([venue, load]) => {
+      const value = await load(market);
+      if (!Number.isFinite(value?.rate) || !Number.isFinite(value?.periodMinutes) || value.periodMinutes <= 0) return null;
+      return { venue, rate: value.rate, periodMinutes: value.periodMinutes };
+    }));
+    if (values.every(result => result.status === 'rejected')) throw new Error('Current funding feeds are unavailable.');
+    return {
+      asset: market.id,
+      checkedAt: Date.now(),
+      rates: values.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []),
+    };
+  })();
+  if (currentCache.size < 250) currentCache.set(market.id, { snapshot, expires: now + 25_000 });
+  return snapshot;
+}
+
 export async function fundingResponse(request, response, next, config = {}) {
   const url = new URL(request.url, 'http://localhost');
-  if (!['/api/funding', '/api/markets'].includes(url.pathname)) return next();
+  if (!['/api/funding', '/api/funding/current', '/api/markets'].includes(url.pathname)) return next();
   const send = (status, body) => {
     response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     response.end(JSON.stringify(body));
@@ -56,15 +81,21 @@ export async function fundingResponse(request, response, next, config = {}) {
     try { return send(200, { assets: [...(await loadMarketCatalog()).values()] }); }
     catch { return send(503, { error: 'Market listings are unavailable.' }); }
   }
+  const asset = url.searchParams.get('asset') ?? 'NVDA';
+  const isCurrent = url.pathname === '/api/funding/current';
   const start = Date.parse(url.searchParams.get('start'));
   const end = Date.parse(url.searchParams.get('end'));
-  const asset = url.searchParams.get('asset') ?? 'NVDA';
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end || end > Date.now() + 60_000
-      || end - start > 30 * day || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(asset)) {
+  if (!validAsset.test(asset)) return send(400, { error: 'Choose a valid market.' });
+  if (!isCurrent && (!Number.isFinite(start) || !Number.isFinite(end) || start >= end || end > Date.now() + 60_000
+      || end - start > 30 * day)) {
     return send(400, { error: 'Choose a valid market and a past date range of up to 30 days.' });
   }
   const market = assets.find(row => row.id === asset) ?? (await loadMarketCatalog().catch(() => undefined))?.get(asset);
   if (!market) return send(404, { error: 'This asset is unavailable in the current market listings.' });
+  if (isCurrent) {
+    try { return send(200, await readCurrentRates(market)); }
+    catch { return send(503, { error: 'Current funding feeds are unavailable.' }); }
+  }
   const key = [asset, start, end].join(':');
   const now = Date.now();
   for (const [entry, value] of cache) if (value.expires <= now) cache.delete(entry);

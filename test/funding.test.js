@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compareFunding, day, estimatePlatformFee } from '../frontend/src/markets.js';
 import { normalizeHistory } from '../backend/funding.js';
+import { currentSources } from '../backend/fundingSources.js';
 
 const hour = day / 24;
 const start = Date.parse('2026-11-01T00:00:00Z');
@@ -48,4 +49,23 @@ test('includes settlements published just after the hourly boundary', () => {
   const row = normalizeHistory([{ time: start + 418, rate: 0.0001 }], start, end, end);
   assert.equal(row.coverage, 'complete');
   assert.deepEqual(row.events, [{ time: start, rate: 0.0001 }]);
+});
+
+test('uses the requested Bullet market estimate when premium index returns multiple markets', async t => {
+  t.mock.method(globalThis, 'fetch', async url => Response.json(url.pathname.endsWith('/exchangeInfo') ? {
+    symbols: [{ symbol: 'NVDA-USD', baseAsset: 'NVDA', quoteAsset: 'USD', status: 'TRADING' }],
+  } : [
+    { symbol: 'BTC-USD', estimatedFundingRate: '0.02' },
+    { symbol: 'NVDA-USD', estimatedFundingRate: '0', lastFundingRate: '0.01' },
+  ]));
+  assert.deepEqual(await currentSources.bullet({ id: 'NVDA' }), { rate: 0, periodMinutes: 60 });
+});
+
+test('converts the Reya hourly percentage to a fractional rate', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json([
+    { symbol: 'ETHRUSDPERP', status: 'TRADING', fundingRate: '0.00125' },
+  ]));
+  const { rate, periodMinutes } = await currentSources.reya({ id: 'ETH' });
+  assert.equal(rate, 0.0000125);
+  assert.equal(periodMinutes, 60);
 });

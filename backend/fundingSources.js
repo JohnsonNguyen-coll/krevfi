@@ -20,12 +20,12 @@ export function amount(value) {
   return (typeof value === 'string' && value.trim() || typeof value === 'number') ? Number(value) : NaN;
 }
 
-function memoCatalog(load) {
+function memoCatalog(load, ttl = 5 * 60_000) {
   let cached, expires = 0;
   return async () => {
     if (Date.now() >= expires) {
       cached = load().catch(error => { expires = 0; throw error; });
-      expires = Date.now() + 5 * 60_000;
+      expires = Date.now() + ttl;
     }
     return cached;
   };
@@ -230,11 +230,54 @@ export async function txflowCurrent(asset) {
   if (Number.isFinite(rate) && periodMinutes > 0) return { rate, periodMinutes, time: amount(data.blockTime) };
 }
 
-const reyaMarkets = memoCatalog(async () => asRows(await requestJson('https://api.reya.xyz', '/v2/perpMarkets/summary')));
+const reyaMarkets = memoCatalog(async () => asRows(await requestJson('https://api.reya.xyz', '/v2/perpMarkets/summary')), 25_000);
 
 export async function reyaCurrent(asset) {
   const market = (await reyaMarkets()).find(row => row.symbol === asset.id + 'RUSDPERP' && row.status === 'TRADING');
   if (!market) return;
-  const rate = amount(market.fundingRate);
+  // Reya reports the hourly-equivalent rate in percentage points.
+  const rate = amount(market.fundingRate) / 100;
   if (Number.isFinite(rate)) return { rate, periodMinutes: 60, time: amount(market.updatedAt) };
 }
+
+const lighterRates = memoCatalog(async () => asRows((await requestJson(lighterHost, '/api/v1/funding-rates')).funding_rates), 25_000);
+const xyzContexts = memoCatalog(() => xyz({ type: 'metaAndAssetCtxs', dex: 'xyz' }), 25_000);
+const riseCurrentMarkets = memoCatalog(async () => asRows((await requestJson(riseHost, '/v1/markets')).data?.markets), 25_000);
+const arcusCurrentMarkets = memoCatalog(async () => asRows((await requestJson(arcusHost, '/v1/markets')).markets), 25_000);
+
+export const currentSources = {
+  async lighter(asset) {
+    const market = await match('lighter', asset);
+    if (!market) return;
+    const row = (await lighterRates()).find(item => item.exchange === 'lighter' && amount(item.market_id) === amount(market.marketId));
+    // The cross-exchange endpoint quotes Lighter's rate as an eight-hour fraction.
+    return { rate: amount(row?.rate) / 8, periodMinutes: 60 };
+  },
+  async tradexyz(asset) {
+    const [meta, contexts] = await xyzContexts();
+    const index = asRows(meta.universe).findIndex(row => !row.isDelisted && row.name === 'xyz:' + asset.id);
+    return { rate: amount(contexts[index]?.funding), periodMinutes: 60 };
+  },
+  async risex(asset) {
+    const market = await match('risex', asset);
+    if (!market) return;
+    const row = (await riseCurrentMarkets()).find(item => item.market_id === market.marketId && item.active);
+    return { rate: amount(row?.current_funding_rate), periodMinutes: amount(row?.funding_interval) / 60_000_000_000 };
+  },
+  reya: reyaCurrent,
+  async arcus(asset) {
+    const market = await match('arcus', asset);
+    if (!market) return;
+    const row = (await arcusCurrentMarkets()).find(item => item.marketDisplayName === market.symbol && item.status === 'ONLINE');
+    return { rate: amount(row?.nextFundingRate), periodMinutes: 60 };
+  },
+  txflow: txflowCurrent,
+  async bullet(asset) {
+    const market = await match('bullet', asset);
+    if (!market) return;
+    const payload = await requestJson(bulletHost, '/fapi/v1/premiumIndex', { symbol: market.symbol });
+    const rows = Array.isArray(payload) ? payload : [payload];
+    const row = rows.find(item => item?.symbol === market.symbol);
+    return { rate: amount(row?.estimatedFundingRate), periodMinutes: 60 };
+  },
+};

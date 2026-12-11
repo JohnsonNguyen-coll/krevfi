@@ -34,7 +34,7 @@ export function Terminal() {
     navigateApp('trade');
   }
   return <div className="terminal-layout"><AppHeader screen={screen} /><main className="container app-shell">
-    <div hidden={screen !== 'radar'}><FundingRadar create={create} asset={asset} setAsset={setAsset} marketCatalog={marketCatalog} /></div>
+    <div hidden={screen !== 'radar'}><FundingRadar active={screen === 'radar'} create={create} asset={asset} setAsset={setAsset} marketCatalog={marketCatalog} /></div>
     <TradingSession>
       {screen === 'trade' && <PairTrade draft={draft} marketCatalog={marketCatalog} update={changes => setDraft(current => ({ ...current, ...changes }))} />}
       {screen === 'positions' && <Positions create={() => create()} marketCatalog={marketCatalog} />}
