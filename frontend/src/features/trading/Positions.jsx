@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { venueName } from '../../markets.js';
 import { Asset } from '../../components/MarketIdentity.jsx';
 import { pageCount, Pagination } from '../../components/Pagination.jsx';
@@ -18,6 +18,34 @@ function PositionCard({ position, marketCatalog }) {
   const [error, setError] = useState('');
   const finished = ['closed', 'no_fill'].includes(position.status);
 
+  const pending = position.status === 'opening' || position.status === 'closing';
+  const attemptTime = position.attempt?.time;
+  useEffect(() => {
+    if (!pending || !attemptTime || busy) return;
+    let timer;
+    let stopped = false;
+
+    async function reconcile() {
+      if (document.visibilityState !== 'hidden') {
+        try {
+          const updated = await request('refresh', { id: position.id });
+          if (stopped) return;
+          await reload();
+          if (updated.status !== 'opening' && updated.status !== 'closing') return;
+        } catch {
+          // Keep retrying while Positions is open. Manual refresh shows errors.
+        }
+      }
+      if (!stopped) timer = setTimeout(reconcile, 5_000);
+    }
+
+    timer = setTimeout(reconcile, Math.max(1_000, attemptTime + 12_000 - Date.now()));
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [pending, attemptTime, busy, position.id, request, reload]);
+
+  const net = position.sizes?.reduce((total, size) => total + Number(size), 0);
+  const unsettled = position.attempt?.orders.some(order => order.status === 'unknown');
+
   async function run(route, data) {
     setBusy(true);
     setError('');
@@ -35,10 +63,21 @@ function PositionCard({ position, marketCatalog }) {
   return <section className="terminal-panel position-card">
     <div className="toolbar position-head"><h2><Asset id={position.asset} data={marketCatalog.get(position.asset)} full /></h2>
       <p role="status" className={position.status === 'open' ? 'positive' : position.status === 'needs_attention' ? 'negative' : ''}>{statuses[position.status]}</p></div>
-    <div className="pair-grid">{position.legs.map((leg, index) => <div className="leg" key={leg.venue}>
-      <strong>{venueName(leg.venue)} · {leg.side === 'buy' ? 'Long' : 'Short'}</strong>
-      <p className="notice">Last reconciled size {position.sizes?.[index] ?? '—'}</p>
-    </div>)}</div>
+    <div className="pair-grid">{position.legs.map((leg, index) => {
+      const reported = position.attempt?.orders.find(order => order.venue === leg.venue && order.status === 'confirmed');
+      return <div className="leg" key={leg.venue}>
+        <strong>{venueName(leg.venue)} · {leg.side === 'buy' ? 'Long' : 'Short'}</strong>
+        <p className="notice">Last reconciled size {position.sizes?.[index] ?? '—'}</p>
+        {pending && reported?.size != null && <p className="notice">Reported fill {reported.size} {position.asset}</p>}
+      </div>;
+    })}</div>
+    {pending && unsettled && <p className="notice">Waiting for both venues to confirm the order outcome.</p>}
+    {position.status === 'needs_attention' && <>
+      {Number.isFinite(net) && net !== 0 && <p className="notice negative">
+        Net exposure {net > 0 ? 'long' : 'short'} {Math.abs(net).toLocaleString('en-US', { maximumFractionDigits: 12 })} {position.asset}.
+      </p>}
+      <p className="notice">Refresh both venues before reviewing a reduce-only close. It uses the positions currently reported by the venues.</p>
+    </>}
     {!finished && <div className="toolbar">
       <button className="button secondary compact" disabled={busy} onClick={() => run('refresh', { id: position.id })}>Refresh status</button>
       {['open', 'needs_attention'].includes(position.status) && <form className="toolbar" onSubmit={event => {
