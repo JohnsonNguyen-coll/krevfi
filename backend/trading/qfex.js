@@ -67,11 +67,16 @@ export function qfexAdapter(network) {
     return account;
   }
 
-  async function market(asset) {
+  async function market(asset, liveBook) {
     const symbol = asset + '-USD';
     const [ref, book] = await Promise.all([
       requestJson(rest, '/refdata', { ticker: symbol }),
-      requestJson(rest, '/md/orderbook/' + symbol),
+      (async () => {
+        const live = await liveBook?.();
+        if (live) return live;
+        const snapshot = await requestJson(rest, '/md/orderbook/' + symbol);
+        return { time: Number(snapshot.timestamp), bids: positiveLevels(snapshot.bids), asks: positiveLevels(snapshot.asks) };
+      })(),
     ]);
     const row = ref.data?.find(entry => entry.symbol === symbol && entry.status === 'ACTIVE');
     if (!row || row.base_asset !== asset || row.quote_asset !== 'USD' || row.product_category !== 'EQUITY' ||
@@ -79,7 +84,7 @@ export function qfexAdapter(network) {
     const tick = dec(row.tick_size);
     return {
       symbol, marketId: symbol, step: dec(row.lot_size), minimum: dec(row.min_quantity),
-      time: Number(book.timestamp), bids: positiveLevels(book.bids), asks: positiveLevels(book.asks),
+      ...book,
       priceLimit: (cap, side) => side === 'buy' ? onStep(cap, tick) : cap.div(tick).ceil().times(tick),
     };
   }

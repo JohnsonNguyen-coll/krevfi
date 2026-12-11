@@ -25,10 +25,17 @@ export function tradeXyzAdapter(network) {
     return account.toLowerCase();
   }
 
-  async function market(asset) {
+  async function market(asset, liveBook) {
     const symbol = dex + ':' + asset;
     const [perpDexs, meta, book] = await Promise.all([
-      info('perpDexs'), info('meta', { dex }), info('l2Book', { coin: symbol }),
+      info('perpDexs'), info('meta', { dex }), (async () => {
+        const live = await liveBook?.();
+        if (live) return live;
+        const snapshot = await info('l2Book', { coin: symbol });
+        if (snapshot?.coin !== symbol) throw new Error('TradeXYZ order book did not match the market.');
+        const [bids, asks] = snapshot.levels.map(levels => positiveLevels(levels.map(row => [row.px, row.sz])));
+        return { time: snapshot.time, bids, asks };
+      })(),
     ]);
     const dexIndex = perpDexs.findIndex(row => row?.name === dex);
     const marketIndex = meta.universe.findIndex(row => row.name === symbol && !row.isDelisted);
@@ -37,8 +44,7 @@ export function tradeXyzAdapter(network) {
     const step = dec(10).pow(-szDecimals);
     return {
       symbol, marketId: 100000 + dexIndex * 10000 + marketIndex, step, minimum: step,
-      time: book.time, bids: positiveLevels(book.levels[0].map(row => [row.px, row.sz])),
-      asks: positiveLevels(book.levels[1].map(row => [row.px, row.sz])),
+      ...book,
       priceLimit: (cap, side) => {
         const truncated = dec(formatPrice(cap.toFixed(), szDecimals));
         if (side === 'buy' || truncated.eq(cap)) return truncated;

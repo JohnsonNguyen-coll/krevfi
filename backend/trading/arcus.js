@@ -65,16 +65,20 @@ export function arcusAdapter(network, read = requestJson) {
     return address.toLowerCase() + ':' + accountIndex;
   }
 
-  async function market(asset) {
+  async function market(asset, liveBook) {
     const symbol = asset + '-USD';
-    const [listing, book] = await Promise.all([get('markets'), get('l2OrderBook/' + encodeURIComponent(symbol), { nLevels: 50 })]);
+    const [listing, book] = await Promise.all([get('markets'), (async () => {
+      const live = await liveBook?.();
+      if (live) return live;
+      const snapshot = await get('l2OrderBook/' + encodeURIComponent(symbol), { nLevels: 50 });
+      return { time: Number(snapshot.timestamp) / 1000, bids: positiveLevels(snapshot.bids), asks: positiveLevels(snapshot.asks) };
+    })()]);
     const row = listing.markets.find(item => item.status === 'ONLINE' && item.marketDisplayName === symbol && item.baseAsset === asset && item.quoteAsset === 'USD');
     if (!row || !Number.isSafeInteger(row.marketId)) throw new Error('Arcus market is unavailable.');
     const tick = dec(row.tickSize);
     return {
       symbol, marketId: row.marketId, tick, step: dec(row.stepSize), minimum: dec(row.minOrderSize),
-      minimumNotional: row.minOrderNotional, maximum: row.maxOrderSize, time: Number(book.timestamp) / 1000,
-      bids: positiveLevels(book.bids), asks: positiveLevels(book.asks),
+      minimumNotional: row.minOrderNotional, maximum: row.maxOrderSize, ...book,
       priceLimit(cap, side) {
         let price = cap;
         const tiers = row.tickTiers ?? [];

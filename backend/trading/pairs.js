@@ -12,7 +12,7 @@ const sizeOf = state => {
   return size;
 };
 
-export function pairService(store, adapters, ordersEnabled) {
+export function pairService(store, adapters, ordersEnabled, orderBooks) {
   const quotes = new Map();
 
   async function context(owner, asset, sideByVenue) {
@@ -122,6 +122,7 @@ export function pairService(store, adapters, ordersEnabled) {
     }
     if (quotes.size >= 1000) throw new Error('Quote service is busy.');
     quotes.set(value.id, { owner, value, accounts: new Map(legs.map(leg => [leg.venue, leg.connection.account])) });
+    for (const leg of planned) orderBooks?.warm(leg.venue, leg);
     return value;
   }
 
@@ -178,7 +179,10 @@ export function pairService(store, adapters, ordersEnabled) {
     }));
     if (expires <= Date.now()) throw new Error('Quote expired while checking venue accounts.');
     const contexts = await Promise.all(accounts.map(async entry => ({
-      ...entry, market: await entry.adapter.market(asset),
+      ...entry, market: await entry.adapter.market(asset, () => {
+        const contract = legs.find(leg => leg.venue === entry.venue);
+        return contract && orderBooks?.read(entry.venue, contract);
+      }),
     })));
     if (expires <= Date.now()) throw new Error('Quote expired before the order book checks finished.');
     if (contexts.some(({ venue, connection }) => store.getConnection(owner, venue)?.account !== connection.account)) {
@@ -196,8 +200,10 @@ export function pairService(store, adapters, ordersEnabled) {
     for (const leg of legs) {
       const { market } = contexts.find(candidate => candidate.venue === leg.venue);
       if (market.symbol !== leg.symbol || market.marketId !== leg.marketId) throw new Error('A venue market changed. Request a new quote.');
-      validateBook(market, Date.now(), action === 'open' ? 5_000 : undefined);
-      walk(leg.side === 'buy' ? market.asks : market.bids, leg.quantity, leg.side, dec(leg.limit));
+      const latest = orderBooks?.latest?.(leg.venue, leg);
+      const book = latest && latest.time > market.time ? latest : market;
+      validateBook(book, Date.now(), action === 'open' ? 5_000 : undefined);
+      walk(leg.side === 'buy' ? book.asks : book.bids, leg.quantity, leg.side, dec(leg.limit));
     }
     const submissions = legs.map(leg => ({ venue: leg.venue, id: orderId(), status: 'unknown' }));
     position.status = action === 'open' ? 'opening' : 'closing';

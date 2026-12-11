@@ -1,23 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomBytes } from 'node:crypto';
+import { decodeOrderBook } from './orderBookStream.js';
 import { dec, positiveLevels } from './book.js';
 import { pairService } from './pairs.js';
 import { tradingStore } from './store.js';
 
 const owner = 'did:privy:tester';
 
-function setup({ failVenue, enabled = true, openingBook } = {}) {
+function setup({ failVenue, enabled = true, openingBook, orderBooks } = {}) {
   const store = tradingStore(':memory:', randomBytes(32), 'testnet');
   const sizes = { qfex: dec(0), tradexyz: dec(0) };
   const calls = [];
   const adapters = Object.fromEntries(Object.keys(sizes).map(venue => {
     store.putConnection(owner, venue, venue + '-account', { secret: 'test' });
     return [venue, {
-      market: async asset => ({
+      market: async (asset, liveBook) => ({
         symbol: asset, marketId: asset, time: Date.now(), step: dec('0.001'), minimum: dec('0.1'),
         bids: positiveLevels([['100', '10']]), asks: positiveLevels([['101', '10']]),
-        priceLimit: cap => cap, ...openingBook?.(venue),
+        priceLimit: cap => cap, ...openingBook?.(venue), ...await liveBook?.(),
       }),
       accountState: async () => ({ size: sizes[venue], openOrders: false, available: '2000', takerFee: null }),
       submit: async (connection, leg, reduceOnly, id) => {
@@ -29,7 +30,7 @@ function setup({ failVenue, enabled = true, openingBook } = {}) {
       },
     }];
   }));
-  const service = pairService(store, adapters, enabled);
+  const service = pairService(store, adapters, enabled, orderBooks);
   const review = () => service.quote(owner, { asset: 'NVDA', long: 'tradexyz', short: 'qfex', notional: 400, slippageBps: 25 });
   async function refreshAfterVenueLag(position) {
     position.attempt.time -= 12001;
@@ -112,4 +113,40 @@ test('opening rejects an order book more than five seconds old at confirmation',
   stale = true;
   await assert.rejects(service.execute(owner, quote.id), /order book is stale/);
   assert.equal(calls.length, 0);
+});
+
+test('uses a newer WebSocket book before submitting either leg', async () => {
+  const warmed = [];
+  const reads = [];
+  const streamedBook = {
+    time: Date.now() + 100, bids: positiveLevels([['98', '10']]), asks: positiveLevels([['99', '10']]),
+  };
+  const { service, review, calls } = setup({
+    orderBooks: {
+      warm: venue => warmed.push(venue),
+      read: venue => { reads.push(venue); },
+      latest: venue => venue === 'qfex' ? streamedBook : undefined,
+    },
+  });
+  const quote = await review();
+  assert.deepEqual(warmed, ['tradexyz', 'qfex']);
+  await assert.rejects(service.execute(owner, quote.id), /cannot fill the requested size/);
+  assert.deepEqual(reads.sort(), ['qfex', 'tradexyz']);
+  assert.equal(calls.length, 0);
+});
+
+test('uses only fresh full RISEx order book snapshots for the requested market', () => {
+  const now = 1_796_969_000_000;
+  const contract = { marketId: 36 };
+  const frame = {
+    channel: 'orderbook',
+    type: 'snapshot',
+    market_id: '36',
+    worker_timestamp: String((now - 100) * 1_000_000),
+    data: { market_id: 36, bids: [{ price: '100', quantity: '2' }], asks: [{ price: '101', quantity: '3' }] },
+  };
+  assert.equal(decodeOrderBook('risex', contract, frame, now).asks[0][0].toString(), '101');
+  assert.equal(decodeOrderBook('risex', contract, { ...frame, type: 'update' }, now), undefined);
+  assert.equal(decodeOrderBook('risex', { marketId: 22 }, frame, now), undefined);
+  assert.equal(decodeOrderBook('risex', contract, frame, now + 2_000), undefined);
 });

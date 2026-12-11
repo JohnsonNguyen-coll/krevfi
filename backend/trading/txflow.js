@@ -46,20 +46,25 @@ export function txFlowAdapter(network, read = requestJson) {
     return account.toLowerCase();
   }
 
-  async function market(asset) {
-    const { universe } = await info('perpMeta');
+  async function market(asset, liveBook) {
+    const [listing, live] = await Promise.all([info('perpMeta'), liveBook?.()]);
+    const { universe } = listing;
     const symbol = asset + '-USDC';
     const row = universe.find(item => item.name === symbol && item.baseCurrency === asset && item.quoteCurrency === 'USDC' &&
       !item.delisted && !item.haltTrading && !item.onlyIsolated);
     if (!row || !Number.isSafeInteger(row.index)) throw new Error('TxFlow market is unavailable for cross-margin pairing.');
-    const book = await info('l2Book', { coin: String(row.index) });
-    if (book.coin !== symbol) throw new Error('TxFlow order book did not match the market.');
+    let book = live;
+    if (!book) {
+      const snapshot = await info('l2Book', { coin: String(row.index) });
+      if (snapshot.coin !== symbol) throw new Error('TxFlow order book did not match the market.');
+      const [bids, asks] = snapshot.levels.map(levels => positiveLevels(levels.map(level => [level.px, level.sz])));
+      book = { time: snapshot.time, bids, asks };
+    }
     const tick = dec(row.priceTick);
     const step = dec(row.basePrecision);
-    const levels = side => positiveLevels(book.levels[side].map(level => [level.px, level.sz]));
     return {
       symbol, marketId: row.index, step, minimum: step, maximum: row.maxLimitOrderSize,
-      time: book.time, bids: levels(0), asks: levels(1),
+      ...book,
       priceLimit: (cap, side) => side === 'buy' ? onStep(cap, tick) : cap.div(tick).ceil().times(tick),
     };
   }

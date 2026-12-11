@@ -7,6 +7,7 @@ import { riseAdapter } from './risex.js';
 import { txFlowAdapter } from './txflow.js';
 import { tradingStore } from './store.js';
 import { tradeXyzAdapter } from './tradexyz.js';
+import { createOrderBookStreams } from './orderBookStream.js';
 
 async function readJson(request) {
   const chunks = [];
@@ -28,6 +29,7 @@ export function createTradingApi(env, root) {
   const enabled = env.KREVFI_ENABLE_ORDERS === 'true' && (!env.KREVFI_TRADE_NETWORK || ['mainnet', 'testnet'].includes(env.KREVFI_TRADE_NETWORK));
   const adapters = { qfex: qfexAdapter(network), tradexyz: tradeXyzAdapter(network), arcus: arcusAdapter(network), risex: riseAdapter(network), txflow: txFlowAdapter(network) };
   const allowed = Object.keys(adapters);
+  const orderBooks = network === 'mainnet' ? createOrderBookStreams() : undefined;
   const keys = appId && createRemoteJWKSet(new URL('https://api.privy.io/v1/apps/' + encodeURIComponent(appId) + '/jwks.json'));
   const configured = key.length === 32 && Boolean(keys);
   const pending = new Set();
@@ -61,7 +63,7 @@ export function createTradingApi(env, root) {
     if (mutate) pending.add(owner);
     try {
       store ??= tradingStore(resolve(root, env.KREVFI_TRADING_DB || 'work/trading.sqlite'), key, network);
-      pairs ??= pairService(store, adapters, enabled);
+      pairs ??= pairService(store, adapters, enabled, orderBooks);
       if (request.method === 'GET' && path === '/api/trading/account') {
         return send(200, { connections: store.listConnections(owner), positions: store.listPositions(owner) });
       }

@@ -64,21 +64,26 @@ export function riseAdapter(network, read = requestJson) {
     return account.toLowerCase();
   }
 
-  async function market(asset) {
-    const { markets } = await call('markets');
+  async function market(asset, liveBook) {
+    const [listing, live] = await Promise.all([call('markets'), liveBook?.()]);
+    const { markets } = listing;
     const symbol = asset + '/USDC';
     const row = markets.find(item => item.active && !item.post_only && item.display_base_asset_symbol === symbol && item.config?.name === symbol);
     if (!row) throw new Error('RISEx market is unavailable for pairing.');
     const marketId = Number(row.market_id);
     if (!Number.isInteger(marketId) || marketId < 0 || marketId > 65535) throw new Error('Invalid RISEx market identifier.');
-    const time = Date.now();
-    const book = await call('orderbook', { market_id: marketId, limit: 50 });
-    if (String(book.market_id) !== String(marketId)) throw new Error('RISEx order book did not match the market.');
+    let book = live;
+    if (!book) {
+      const time = Date.now();
+      const snapshot = await call('orderbook', { market_id: marketId, limit: 50 });
+      if (String(snapshot.market_id) !== String(marketId)) throw new Error('RISEx order book did not match the market.');
+      const levels = side => positiveLevels(snapshot[side].map(level => [level.price, level.quantity]));
+      book = { time, bids: levels('bids'), asks: levels('asks') };
+    }
     const tick = dec(row.config.step_price);
     const step = dec(row.config.step_size);
-    const levels = side => positiveLevels(book[side].map(level => [level.price, level.quantity]));
     return {
-      symbol, marketId, tick, step, time, reduceOnly: row.reduce_only, bids: levels('bids'), asks: levels('asks'),
+      symbol, marketId, tick, step, reduceOnly: row.reduce_only, ...book,
       minimum: dec(row.config.min_order_size), maximum: row.max_position_size,
       priceLimit: (cap, side) => side === 'buy' ? onStep(cap, tick) : cap.div(tick).ceil().times(tick),
     };
