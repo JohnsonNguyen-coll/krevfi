@@ -12,6 +12,8 @@ export default defineConfig(({ mode, isPreview }) => {
     const getLiveRate = registerFundingStream(server.httpServer);
     server.middlewares.use((request, response, next) => fundingResponse(request, response, next, config, getLiveRate));
     server.middlewares.use(tradingApi);
+    server.httpServer?.once('listening', tradingApi.startAutomation);
+    server.httpServer?.once('close', tradingApi.stopAutomation);
   }
   return {
     root: fileURLToPath(new URL('./frontend/', import.meta.url)),

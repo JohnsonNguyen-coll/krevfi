@@ -23,6 +23,10 @@ export function tradingStore(path, key, network) {
       network TEXT, owner TEXT, id TEXT, expires INTEGER, value TEXT, PRIMARY KEY(network, owner)
     );
     CREATE INDEX IF NOT EXISTS quote_expiry_idx ON quotes(expires);
+    CREATE TABLE IF NOT EXISTS automation_jobs (
+      network TEXT, owner TEXT, id TEXT, next_at INTEGER, value TEXT, PRIMARY KEY(network, owner, id)
+    );
+    CREATE INDEX IF NOT EXISTS automation_due_idx ON automation_jobs(network, next_at) WHERE next_at IS NOT NULL;
   `);
 
   const { seal, unseal } = credentialCipher(key);
@@ -43,6 +47,28 @@ export function tradingStore(path, key, network) {
       db.prepare(`INSERT INTO quotes VALUES (?,?,?,?,?)
         ON CONFLICT(network, owner) DO UPDATE SET id=excluded.id, expires=excluded.expires, value=excluded.value`)
         .run(network, owner, quote.value.id, quote.value.expires, JSON.stringify(quote));
+    },
+    getQuote(owner, id) {
+      const row = db.prepare('SELECT value FROM quotes WHERE network=? AND owner=? AND id=? AND expires>?')
+        .get(network, owner, id, Date.now());
+      return row && JSON.parse(row.value);
+    },
+    listAutomation(owner) {
+      return db.prepare('SELECT value FROM automation_jobs WHERE network=? AND owner=? ORDER BY rowid DESC')
+        .all(network, owner).map(row => JSON.parse(row.value));
+    },
+    getAutomation(owner, id) {
+      const row = db.prepare('SELECT value FROM automation_jobs WHERE network=? AND owner=? AND id=?').get(network, owner, id);
+      return row && JSON.parse(row.value);
+    },
+    putAutomation(owner, job) {
+      db.prepare(`INSERT INTO automation_jobs VALUES (?,?,?,?,?)
+        ON CONFLICT(network, owner, id) DO UPDATE SET next_at=excluded.next_at, value=excluded.value`)
+        .run(network, owner, job.id, job.nextAt, JSON.stringify(job));
+    },
+    listDueAutomation(now) {
+      return db.prepare('SELECT owner, id FROM automation_jobs WHERE network=? AND next_at<=? ORDER BY next_at LIMIT 4')
+        .all(network, now);
     },
     consumeQuote(owner, id) {
       const row = db.prepare('DELETE FROM quotes WHERE network=? AND owner=? AND id=? AND expires>? RETURNING value')

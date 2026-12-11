@@ -76,6 +76,25 @@ export function postgresTradingStore(pool, key, network) {
           ON CONFLICT (network, owner) DO UPDATE SET id=excluded.id, expires=excluded.expires, value=excluded.value`,
         owner, pending.value.id, pending.value.expires, pending);
       },
+      async getQuote(owner, id) {
+        return (await one('SELECT value FROM krevfi.quotes WHERE network=$1 AND owner=$2 AND id=$3 AND expires>$4',
+          owner, id, Date.now()))?.value;
+      },
+      async listAutomation(owner) {
+        return (await query("SELECT value FROM krevfi.automation_jobs WHERE network=$1 AND owner=$2 ORDER BY (value->>'createdAt') DESC", owner))
+          .rows.map(row => row.value);
+      },
+      async getAutomation(owner, id) {
+        return (await one('SELECT value FROM krevfi.automation_jobs WHERE network=$1 AND owner=$2 AND id=$3', owner, id))?.value;
+      },
+      async putAutomation(owner, job) {
+        await query(`INSERT INTO krevfi.automation_jobs (network, owner, id, next_at, value) VALUES ($1,$2,$3,$4,$5)
+          ON CONFLICT (network, owner, id) DO UPDATE SET next_at=excluded.next_at, value=excluded.value`,
+        owner, job.id, job.nextAt, job);
+      },
+      async listDueAutomation(now) {
+        return (await query('SELECT owner, id FROM krevfi.automation_jobs WHERE network=$1 AND next_at<=$2 ORDER BY next_at LIMIT 4', now)).rows;
+      },
       async consumeQuote(owner, id) {
         return (await one(`DELETE FROM krevfi.quotes WHERE network=$1 AND owner=$2 AND id=$3 AND expires > $4
           RETURNING value`, owner, id, Date.now()))?.value;

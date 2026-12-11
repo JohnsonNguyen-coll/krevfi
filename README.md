@@ -19,13 +19,17 @@ Set `VITE_PRIVY_APP_ID` in `.env` to enable sign-in. Add the browser origin in t
 
 ## Deploy with Supabase
 
-1. Apply [the trading schema](supabase/migrations/001_trading.sql) to your Supabase project before starting the backend.
+1. Apply [the trading schema](supabase/migrations/001_trading.sql) and [the automation migration](supabase/migrations/002_automation.sql) to your Supabase project before starting the backend.
 2. In Supabase Dashboard → Connect, copy a Direct connection URL or a Session pooler URL. Set it as `KREVFI_DATABASE_URL` in the production environment or `.env.production.local`. Provide `KREVFI_DATABASE_CA_FILE` if the PostgreSQL endpoint requires the project's CA certificate for TLS verification.
 3. Preserve the existing Privy app ID and `KREVFI_CREDENTIAL_KEY`. For a fresh install, generate the credential key as shown below. For existing SQLite data, stop the old trading backend and run `npm run db:import -- path/to/trading.sqlite` once against the empty Supabase schema. This imports ciphertext, positions and pending Reya signers in one transaction. Request fresh quotes after the switch.
 4. Run `npm ci`, `npm run build`, then `npm start` on the backend host. Set `PORT` if your host requires a specific port. Forward HTTPS and WebSocket upgrades through the reverse proxy. `GET /healthz` checks database connectivity.
 5. Verify connections and positions before routing trading traffic to the new backend. Use the same Privy app, database, network and encryption key on each replica.
 
 Production uses a shared Postgres pool, single-use quotes and per-user session advisory locks. Use a persistent Node process and session-mode database connections for order execution. The build compresses static resources and the production server caches fingerprinted assets. SQLite remains available with `npm run dev` when no database URL is configured.
+
+## Automatic funding arbitrage
+
+Choose Automatic in Create Bot, select both venues, and review the hold time, reopen delay, and slippage before starting. The backend runs the selected pair while the service is online. It pauses on unresolved orders or changed venue accounts. Stop bot in Positions cancels the schedule. Use Wind Down to close any position still open.
 
 ## Current coverage
 

@@ -3,7 +3,7 @@ import { money, percent, valueTone } from '../../markets.js';
 
 const signedMoney = value => (value > 0 ? '+' : '') + money(value);
 
-export function TradeSummary({ asset, market, size, fee, funding, apr, reason, busy, review }) {
+export function TradeSummary({ asset, market, size, fee, funding, apr, reason, busy, review, automatic }) {
   const validSize = Number.isFinite(Number(size)) && Number(size) > 0;
   return <aside className="terminal-panel review-panel" aria-label="Pair summary">
     <div className="review-heading">
@@ -20,7 +20,7 @@ export function TradeSummary({ asset, market, size, fee, funding, apr, reason, b
     </dl>
     <div className="review-actions">
       <button type="button" className="button" disabled={Boolean(reason) || busy} onClick={review}>
-        {busy ? 'Working…' : 'Review open quote'}
+        {busy ? 'Working…' : automatic ? 'Review automatic bot' : 'Review open quote'}
       </button>
       <p>{reason || 'Review venue prices and slippage before confirming either leg.'}</p>
     </div>

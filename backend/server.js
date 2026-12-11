@@ -47,6 +47,9 @@ export function createProductionServer(config, pool, directory = resolve(root, '
     }
   });
   const getLiveRate = registerFundingStream(server);
+  server.once('listening', trading.startAutomation);
+  server.once('close', trading.stopAutomation);
+  server.stopAutomation = trading.stopAutomation;
   return server;
 }
 
@@ -59,7 +62,8 @@ async function start() {
       (SELECT count(*) FROM (SELECT 1 FROM krevfi.connections LIMIT 1) AS connection_check),
       (SELECT count(*) FROM (SELECT 1 FROM krevfi.positions LIMIT 1) AS position_check),
       (SELECT count(*) FROM (SELECT 1 FROM krevfi.quotes LIMIT 1) AS quote_check),
-      (SELECT count(*) FROM (SELECT 1 FROM krevfi.reya_signer_setup LIMIT 1) AS setup_check)`);
+      (SELECT count(*) FROM (SELECT 1 FROM krevfi.reya_signer_setup LIMIT 1) AS setup_check),
+      (SELECT count(*) FROM (SELECT 1 FROM krevfi.automation_jobs LIMIT 1) AS automation_check)`);
     const server = createProductionServer(env, pool);
     server.on('error', () => {
       console.error('Could not start the Krevfi HTTP server.');
@@ -71,8 +75,9 @@ async function start() {
     });
     for (const signal of ['SIGINT', 'SIGTERM']) {
       process.once(signal, () => {
-        server.close(() => void pool.end());
-        const deadline = setTimeout(() => process.exit(1), 10_000);
+        const work = server.stopAutomation();
+        server.close(() => void work.finally(() => pool.end()));
+        const deadline = setTimeout(() => process.exit(1), 45_000);
         deadline.unref();
       });
     }

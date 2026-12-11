@@ -3,6 +3,7 @@ import { venueName } from '../../markets.js';
 import { Asset } from '../../components/MarketIdentity.jsx';
 import { pageCount, Pagination } from '../../components/Pagination.jsx';
 import { OrderQuote } from './OrderQuote.jsx';
+import { AutomaticBots } from './AutomaticBots.jsx';
 import { TradingAccess, useTrading } from './TradingSession.jsx';
 
 const statuses = {
@@ -110,6 +111,7 @@ export function Positions({ create, marketCatalog }) {
     <section className="app-title"><div><p className="eyebrow">Funding arbitrage</p><h1>Positions</h1>
       <p>Track both legs of each position.</p></div><button className="button" onClick={create}>Create Bot</button></section>
     <TradingAccess />
+    {config?.configured && authenticated && <AutomaticBots />}
     {config?.configured && authenticated && !account.positions.length && <p className="notice">No pairs submitted yet.</p>}
     {account.positions.slice(current * size, (current + 1) * size)
       .map(position => <PositionCard key={position.id} position={position} marketCatalog={marketCatalog} />)}

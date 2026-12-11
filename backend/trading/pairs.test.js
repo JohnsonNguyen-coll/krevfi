@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { decodeOrderBook } from './orderBookStream.js';
 import { dec, positiveLevels } from './book.js';
 import { pairService } from './pairs.js';
+import { automationService } from './automation.js';
 import { tradingStore } from './store.js';
 
 const owner = 'did:privy:tester';
@@ -265,6 +266,71 @@ test('Wind Down stops after one follow-up if the remainder still does not fill',
   assert.equal(position.status, 'needs_attention');
   assert.equal(position.attempt.orders.at(-1).followUp, true);
   assert.equal(calls.length, 5);
+});
+
+async function scheduledBot(options) {
+  const { service, store, calls } = setup(options);
+  let clock = Date.now();
+  const automation = automationService(store, service, true, () => clock);
+  const quote = await service.quote(owner, {
+    asset: 'NVDA', long: 'tradexyz', short: 'qfex', notional: 400, slippageBps: 25,
+    automation: { holdMinutes: 5, reopenMinutes: 2 },
+  });
+  const job = await automation.start(owner, quote.id);
+  return { automation, job, store, calls, service, setTime: value => { clock = value; } };
+}
+
+test('Automatic holds, winds down and reopens the same pair on its saved schedule', async () => {
+  const { automation, job, store, setTime, calls } = await scheduledBot();
+  assert.equal(job.status, 'holding');
+  assert.deepEqual(store.listDueAutomation(job.nextAt - 1), []);
+  assert.equal(await automation.advance(owner, job.id), undefined);
+  setTime(job.nextAt);
+  assert.deepEqual(store.listDueAutomation(job.nextAt).map(row => row.id), [job.id]);
+  const waiting = await automation.advance(owner, job.id);
+  assert.equal(waiting.status, 'waiting');
+  assert.equal(waiting.nextAt - job.nextAt, 120_000);
+  assert.equal(store.getPosition(owner, job.positionId).status, 'closed');
+
+  // A replica can recover an interrupted transition after an already-confirmed close.
+  store.putAutomation(owner, { ...waiting, status: 'closing', nextAt: job.nextAt });
+  const recovered = await automation.advance(owner, job.id);
+  assert.equal(recovered.status, 'waiting');
+  assert.equal(calls.length, 4);
+  setTime(recovered.nextAt);
+  const reopened = await automation.advance(owner, job.id);
+  assert.equal(reopened.status, 'holding');
+  assert.notEqual(reopened.positionId, job.positionId);
+  assert.equal(calls.length, 6);
+});
+
+test('Automatic pauses on an uncertain close and does not reopen the pair', async () => {
+  const { automation, job, setTime, calls } = await scheduledBot({
+    beforeSubmit: (venue, close) => { if (venue === 'qfex' && close) throw new Error('unknown close'); },
+  });
+  setTime(job.nextAt);
+  const paused = await automation.advance(owner, job.id);
+  assert.equal(paused.status, 'paused');
+  assert.equal(paused.nextAt, null);
+  assert.equal(await automation.advance(owner, job.id), undefined);
+  assert.equal(calls.length, 4);
+});
+
+test('Stop bot clears future orders and leaves the position available for Wind Down', async () => {
+  const { automation, job, store, setTime, calls } = await scheduledBot();
+  assert.equal((await automation.stop(owner, job.id)).status, 'stopped');
+  setTime(job.nextAt);
+  assert.equal(await automation.advance(owner, job.id), undefined);
+  assert.equal(store.getPosition(owner, job.positionId).status, 'open');
+  assert.equal(calls.length, 2);
+});
+
+test('Automatic pauses before using a replacement venue account', async () => {
+  const { automation, job, store, setTime, calls } = await scheduledBot();
+  store.putConnection(owner, 'qfex', 'different-account', { secret: 'test' });
+  setTime(job.nextAt);
+  assert.equal((await automation.advance(owner, job.id)).status, 'paused');
+  assert.equal(calls.length, 2);
 });
 
 test('uses only fresh full RISEx order book snapshots for the requested market', () => {

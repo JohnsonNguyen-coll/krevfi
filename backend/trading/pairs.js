@@ -79,7 +79,7 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     return position;
   }
 
-  async function quote(owner, input) {
+  async function quote(owner, input, { background = false } = {}) {
     const action = input.positionId ? 'close' : 'open';
     const cap = input.slippageBps;
     if (!Number.isInteger(cap) || cap < 1 || cap > 200) throw new Error('Choose a slippage limit of 1 to 200 bps.');
@@ -116,6 +116,13 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       legs: planned, slippageBps: cap, expires: now + 25_000,
     };
     if (action === 'open') {
+      if (!background && input.automation) {
+        const { holdMinutes, reopenMinutes } = input.automation;
+        if (![holdMinutes, reopenMinutes].every(value => Number.isInteger(value) && value >= 1 && value <= 43_200)) {
+          throw new Error('Choose a hold time and reopen delay between 1 minute and 30 days.');
+        }
+        value.automation = { holdMinutes, reopenMinutes, notional: Number(input.notional), long: input.long, short: input.short };
+      }
       const [buy, sell] = planned;
       value.entrySpread = {
         estimated: dec(buy.average).minus(sell.average).mul(buy.quantity).toFixed(),
@@ -123,7 +130,7 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       };
     }
     for (const leg of planned) orderBooks?.warm(leg.venue, leg);
-    await store.putQuote(owner, { value, accounts: Object.fromEntries(legs.map(leg => [leg.venue, leg.connection.account])) });
+    await store.putQuote(background ? 'automation:' + owner : owner, { value, accounts: Object.fromEntries(legs.map(leg => [leg.venue, leg.connection.account])) });
     return value;
   }
 
@@ -220,10 +227,11 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     return result.status === 'confirmed' ? size.plus(dec(result.size).mul(leg.side === 'buy' ? 1 : -1)) : size;
   }
 
-  async function execute(owner, id) {
+  async function execute(owner, id, { startAutomatic = false, background = false } = {}) {
     if (!ordersEnabled) throw new Error('Order submission is disabled on this server.');
-    const pending = typeof id === 'string' && await store.consumeQuote(owner, id);
+    const pending = typeof id === 'string' && await store.consumeQuote(background ? 'automation:' + owner : owner, id);
     if (!pending) throw new Error('Quote expired. Request a new quote.');
+    if (Boolean(pending.value.automation) !== startAutomatic) throw new Error('Confirm this quote in the selected trading mode.');
     const { asset, action, legs, positionId, expires } = pending.value;
     const position = positionId ? await getPosition(owner, positionId) : { id, asset, legs, everOpen: false };
     const contextLegs = action === 'open' ? legs : position.legs;
@@ -263,7 +271,7 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     }
     const submissions = legs.map(leg => ({ venue: leg.venue, id: orderId(), status: 'unknown' }));
     position.status = action === 'open' ? 'opening' : 'closing';
-    position.attempt = { time: Date.now(), action, orders: submissions };
+    position.attempt = { time: Date.now(), action, quoteId: id, orders: submissions };
     await store.putPosition(owner, position);
     const results = await Promise.allSettled(legs.map(async (leg, index) => {
       const current = contexts.find(candidate => candidate.venue === leg.venue);

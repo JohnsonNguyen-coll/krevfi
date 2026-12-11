@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { pairService, tradeAssets } from './pairs.js';
+import { automationRunner, automationService } from './automation.js';
 import { qfexAdapter } from './qfex.js';
 import { lighterAdapter } from './lighter.js';
 import { decibelAdapter } from './decibel.js';
@@ -55,7 +56,11 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
     return storage;
   }
 
-  return async function tradingApi(request, response, next) {
+  const pairsFor = store => pairService(store, adapters, enabled, orderBooks);
+  const automationFor = store => automationService(store, pairsFor(store), enabled);
+  const runner = automationRunner(getStore, automationFor);
+
+  async function tradingApi(request, response, next) {
     const path = new URL(request.url, 'http://localhost').pathname;
     if (!path.startsWith('/api/trading/')) return next();
     const send = (status, body) => {
@@ -84,6 +89,9 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
         const [connections, positions] = await Promise.all([storage.listConnections(owner), storage.listPositions(owner)]);
         return send(200, { connections, positions });
       }
+      if (request.method === 'GET' && path === '/api/trading/bots') {
+        return send(200, { bots: await storage.listAutomation(owner) });
+      }
       if (request.method !== 'POST') return send(404, { error: 'Unknown trading endpoint.' });
       if (!String(request.headers['content-type']).startsWith('application/json')) return send(415, { error: 'Use JSON.' });
       const input = await readJson(request);
@@ -100,7 +108,10 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
         ? 'Trading request could not be completed. Refresh both positions before retrying.' : error.message;
       if (!response.headersSent) return send(400, { error: message });
     }
-  };
+  }
+
+  tradingApi.startAutomation = () => { if (configured && enabled) runner.start(); };
+  tradingApi.stopAutomation = () => runner.stop();
 
   async function mutate(store, owner, path, input, send) {
     if (path.startsWith('/api/trading/reya-')) {
@@ -137,10 +148,13 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
       }
       return send(200, { connections: await store.listConnections(owner) });
     }
-    const pairs = pairService(store, adapters, enabled, orderBooks);
+    if (path === '/api/trading/bot-start') return send(200, await automationFor(store).start(owner, input.id));
+    if (path === '/api/trading/bot-stop') return send(200, await automationFor(store).stop(owner, input.id));
+    const pairs = pairsFor(store);
     if (path === '/api/trading/quote') return send(200, await pairs.quote(owner, input));
     if (path === '/api/trading/execute') return send(200, await pairs.execute(owner, input.id));
     if (path === '/api/trading/refresh') return send(200, await pairs.refresh(owner, input.id));
     return send(404, { error: 'Unknown trading endpoint.' });
   }
+  return tradingApi;
 }

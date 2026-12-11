@@ -11,6 +11,9 @@ export function PairTrade({ draft, update, marketCatalog }) {
   const { long, short, asset, size, spread } = draft;
   const { account, config, authenticated, request, reload, applyPosition } = useTrading();
   const [slippageBps, setSlippageBps] = useState('25');
+  const [automatic, setAutomatic] = useState(false);
+  const [hold, setHold] = useState('60');
+  const [reopen, setReopen] = useState('15');
   const [quote, setQuote] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -22,6 +25,8 @@ export function PairTrade({ draft, update, marketCatalog }) {
   const reason = !long || !short || long === short ? 'Select a venue for each leg.' :
     fee == null || notional > 100_000 ? 'Enter a notional above $0 and up to $100,000 per leg.' :
     !Number.isInteger(slippage) || slippage < 1 || slippage > 200 ? 'Enter a slippage limit from 1 to 200 bps.' :
+    automatic && ![hold, reopen].every(value => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 43_200)
+      ? 'Enter a hold time and reopen delay from 1 minute to 30 days.' :
     !config?.configured ? 'Trading setup is unavailable on this server.' :
     ![long, short].every(venue => config.assetsByVenue?.[venue]?.includes(asset)) ? 'Order entry is unavailable for this asset and venue combination.' :
     !authenticated ? 'Sign in and connect both venues to review a quote.' :
@@ -37,7 +42,10 @@ export function PairTrade({ draft, update, marketCatalog }) {
     setBusy(true);
     setQuote(null);
     setError('');
-    try { setQuote(await request('quote', { asset, long, short, notional: size, slippageBps: Number(slippageBps) })); }
+    try {
+      const automation = automatic ? { holdMinutes: Number(hold), reopenMinutes: Number(reopen) } : undefined;
+      setQuote(await request('quote', { asset, long, short, notional: size, slippageBps: Number(slippageBps), automation }));
+    }
     catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
@@ -46,7 +54,10 @@ export function PairTrade({ draft, update, marketCatalog }) {
     setBusy(true);
     setError('');
     try {
-      applyPosition(await request('execute', { id: quote.id }));
+      if (quote.automation) {
+        await request('bot-start', { id: quote.id });
+        await reload().catch(() => {});
+      } else applyPosition(await request('execute', { id: quote.id }));
       navigateApp('positions');
     } catch (failure) {
       setError(failure.message);
@@ -63,12 +74,26 @@ export function PairTrade({ draft, update, marketCatalog }) {
       <section className="terminal-panel trade-editor" aria-label="Pair configuration">
         <div className="trade-section-heading"><h2>Pair configuration</h2><TradingAccess /></div>
         <fieldset className="trade-parameters" disabled={busy}>
+        <legend>Execution mode</legend>
+        <div className="toolbar">
+          {[false, true].map(mode => <button key={String(mode)} type="button" aria-pressed={automatic === mode}
+            className={'button compact' + (automatic === mode ? '' : ' secondary')}
+            onClick={() => { setAutomatic(mode); setQuote(null); setError(''); }}>{mode ? 'Automatic' : 'Manual'}</button>)}
+        </div>
+        </fieldset>
+        <fieldset className="trade-parameters" disabled={busy}>
         <div className="form-field"><span>Asset</span><AssetSelect marketCatalog={marketCatalog} value={asset}
           disabled={busy} onChange={asset => edit({ asset })} /></div>
         <label className="form-field"><span>Target USD per leg</span><input type="number" min="1" step="any" value={size}
           onChange={event => edit({ size: event.target.value })} /></label>
         <label className="form-field"><span>Max slippage, bps</span><input type="number" min="1" max="200" value={slippageBps}
           onChange={event => { setSlippageBps(event.target.value); setQuote(null); }} /></label>
+        {automatic && <>
+          <label className="form-field"><span>Hold time, minutes</span><input type="number" min="1" max="43200" value={hold}
+            onChange={event => { setHold(event.target.value); setQuote(null); }} /></label>
+          <label className="form-field"><span>Reopen delay, minutes</span><input type="number" min="1" max="43200" value={reopen}
+            onChange={event => { setReopen(event.target.value); setQuote(null); }} /></label>
+        </>}
       </fieldset>
         <div className="pair-grid trade-legs">
           <TradeLeg side="long" venue={long} exclude={short} disabled={busy} onChange={long => edit({ long })} />
@@ -76,7 +101,7 @@ export function PairTrade({ draft, update, marketCatalog }) {
         </div>
       </section>
       <TradeSummary asset={asset} market={marketCatalog.get(asset)} size={size} fee={fee} funding={funding}
-        apr={compatible ? draft.apr : null} reason={reason} busy={busy} review={review} />
+        apr={compatible ? draft.apr : null} reason={reason} busy={busy} review={review} automatic={automatic} />
     </div>
     {error && <p className="notice" role="alert">{error}</p>}
     {quote && !reason && <section className="terminal-panel quote-panel">
