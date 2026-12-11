@@ -46,7 +46,8 @@ function setup({ failVenue, enabled = true, openingBook, orderBooks, beforeAccou
     store.putPosition(owner, position);
     return service.refresh(owner, position.id);
   }
-  return { store, service, review, calls, refreshAfterVenueLag, newService: () => pairService(store, adapters, enabled, orderBooks) };
+  return { store, service, review, calls, refreshAfterVenueLag, newService: () => pairService(store, adapters, enabled, orderBooks),
+    setVenueSize: (venue, size) => { sizes[venue] = dec(size); } };
 }
 
 test('opens equal units and closes both legs with reduce-only orders', async () => {
@@ -90,6 +91,40 @@ test('preserves single-leg exposure on an unknown order and quotes a close for t
   assert.equal(calls.length, 2);
   const close = await service.quote(owner, { positionId: attention.id, slippageBps: 25 });
   assert.deepEqual(close.legs.map(leg => [leg.venue, leg.side]), [['tradexyz', 'sell']]);
+});
+
+test('a matching venue snapshot cannot confirm an opening with an unresolved order', async () => {
+  const { service, review, refreshAfterVenueLag, setVenueSize } = setup({ failVenue: 'qfex' });
+  const quote = await review();
+  const result = await service.execute(owner, quote.id);
+  setVenueSize('qfex', dec(quote.legs[1].quantity).negated());
+  const refreshed = await refreshAfterVenueLag(result);
+  assert.equal(refreshed.status, 'needs_attention');
+  assert.equal(refreshed.attempt.orders[1].status, 'unknown');
+  assert.deepEqual(refreshed.sizes, [quote.legs[0].quantity, '-' + quote.legs[1].quantity]);
+});
+
+test('a known pair closed manually on both venues clears after refresh', async () => {
+  const { service, review, refreshAfterVenueLag, setVenueSize } = setup();
+  const entry = await review();
+  const open = await service.execute(owner, entry.id);
+  setVenueSize('tradexyz', '0');
+  setVenueSize('qfex', '0');
+  assert.equal((await refreshAfterVenueLag(open)).status, 'closed');
+  assert.ok((await review()).id);
+});
+
+test('Wind Down rejects manually added size above what the pair actually opened', async () => {
+  const { service, review, calls, refreshAfterVenueLag, setVenueSize } = setup({
+    fillSize: (venue, leg, closing) => closing ? undefined : '1',
+  });
+  const entry = await review();
+  const open = await service.execute(owner, entry.id);
+  assert.ok(dec(entry.legs[0].quantity).gt('2'));
+  setVenueSize('tradexyz', '2');
+  const refreshed = await refreshAfterVenueLag(open);
+  await assert.rejects(service.quote(owner, { positionId: refreshed.id, slippageBps: 25 }), /positions or open orders/);
+  assert.equal(calls.length, 2);
 });
 
 test('disabled submission cannot call a venue', async () => {
@@ -302,6 +337,35 @@ test('Automatic holds, winds down and reopens the same pair on its saved schedul
   assert.equal(reopened.status, 'holding');
   assert.notEqual(reopened.positionId, job.positionId);
   assert.equal(calls.length, 6);
+});
+
+test('Automatic pauses when the next entry spread exceeds the approved spread', async () => {
+  let repriced = false;
+  const { automation, job, setTime, calls } = await scheduledBot({
+    openingBook: venue => repriced && venue === 'tradexyz'
+      ? { bids: positiveLevels([['101', '10']]), asks: positiveLevels([['102', '10']]) } : undefined,
+  });
+  setTime(job.nextAt);
+  const waiting = await automation.advance(owner, job.id);
+  assert.equal(waiting.status, 'waiting');
+  setTime(waiting.nextAt);
+  repriced = true;
+  const paused = await automation.advance(owner, job.id);
+  assert.equal(paused.status, 'paused');
+  assert.match(paused.note, /spread exceeds/);
+  assert.equal(calls.length, 4);
+});
+
+test('an existing Automatic bot can close and pauses before reopening without a spread limit', async () => {
+  const { automation, job, store, setTime, calls } = await scheduledBot();
+  delete job.entrySpreadLimitBps;
+  store.putAutomation(owner, job);
+  setTime(job.nextAt);
+  const waiting = await automation.advance(owner, job.id);
+  assert.equal(waiting.status, 'waiting');
+  setTime(waiting.nextAt);
+  assert.equal((await automation.advance(owner, job.id)).status, 'paused');
+  assert.equal(calls.length, 4);
 });
 
 test('Automatic pauses on an uncertain close and does not reopen the pair', async () => {

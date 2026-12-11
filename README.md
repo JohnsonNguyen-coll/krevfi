@@ -29,7 +29,7 @@ Production uses a shared Postgres pool, single-use quotes and per-user session a
 
 ## Automatic funding arbitrage
 
-Choose Automatic in Create Bot, select both venues, and review the hold time, reopen delay, and slippage before starting. The backend runs the selected pair while the service is online. It pauses on unresolved orders or changed venue accounts. Stop bot in Positions cancels the schedule. Use Wind Down to close any position still open.
+Choose Automatic in Create Bot, select both venues, and review the hold time, reopen delay, and slippage before starting. The backend runs the selected pair while the service is online. It pauses on unresolved orders, changed venue accounts, or a reopen quote with a worse entry spread than initially approved. Stop bot in Positions cancels the schedule. Use Wind Down to close any position still open.
 
 ## Current coverage
 

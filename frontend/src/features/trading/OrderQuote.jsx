@@ -28,7 +28,8 @@ export function OrderQuote({ quote, busy, enabled, network, confirm }) {
     </div>}
     {quote.automation && <p className="notice">
       Hold each pair for {quote.automation.holdMinutes} min after both legs open. After closing, wait {quote.automation.reopenMinutes} min
-      before opening the same pair again. Each cycle uses fresh quotes and the configured {quote.slippageBps} bps slippage limit. Stop the bot in Positions.
+      before opening the same pair again. Reopening uses fresh quotes, {quote.slippageBps} bps slippage per leg and this quote’s
+      maximum entry spread of {Number(quote.entrySpread.worstBps).toFixed(2)} bps. Stop the bot in Positions.
     </p>}
     {quote.action === 'close' && quote.legs.length === 2
       ? <p className="notice">If only one leg closes, Wind Down can try the remaining size once at the same limit price.</p>

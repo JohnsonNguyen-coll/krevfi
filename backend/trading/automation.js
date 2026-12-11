@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { dec } from './book.js';
 
 const minute = 60_000;
 
@@ -22,7 +23,8 @@ export function automationService(store, pairs, enabled, now = Date.now) {
   }
 
   async function openingResult(owner, job, position) {
-    if (position?.status !== 'open') {
+    if (position?.status !== 'open' || position.attempt?.quoteId !== job.positionId ||
+        !position.attempt.orders.every(order => order.status === 'confirmed')) {
       return pause(owner, job, 'Opening was not confirmed on both venues. Review Positions before restarting.');
     }
     return save(owner, job, 'holding', now() + job.holdMinutes * minute);
@@ -52,13 +54,15 @@ export function automationService(store, pairs, enabled, now = Date.now) {
     if (!enabled) throw new Error('Order submission is disabled on this server.');
     const pending = typeof quoteId === 'string' && await store.getQuote(owner, quoteId);
     if (!pending?.value.automation) throw new Error('Review a new automatic bot quote.');
-    const { id, asset, automation, slippageBps } = pending.value;
+    const { id, asset, automation, slippageBps, entrySpread } = pending.value;
+    if (entrySpread?.worstBps == null) throw new Error('Review a new quote to confirm the entry spread limit.');
     const existing = await store.listAutomation(owner);
     if (existing.some(job => job.asset === asset && job.nextAt != null)) {
       throw new Error('Stop the existing automatic bot for this asset first.');
     }
     return open(owner, {
-      id: randomUUID(), asset, ...automation, slippageBps, accounts: pending.accounts, createdAt: now(),
+      id: randomUUID(), asset, ...automation, slippageBps, entrySpreadLimitBps: entrySpread.worstBps,
+      accounts: pending.accounts, createdAt: now(),
     }, { id }, true);
   }
 
@@ -84,6 +88,9 @@ export function automationService(store, pairs, enabled, now = Date.now) {
     }
 
     if (job.status === 'waiting') {
+      if (job.entrySpreadLimitBps == null) {
+        return pause(owner, job, 'Review a fresh quote to approve the maximum entry spread before reopening.');
+      }
       let quote;
       try {
         quote = await pairs.quote(owner, {
@@ -91,6 +98,9 @@ export function automationService(store, pairs, enabled, now = Date.now) {
         }, { background: true });
       } catch {
         return pause(owner, job, 'A fresh opening quote is unavailable. Review the pair before restarting.');
+      }
+      if (dec(quote.entrySpread.worstBps).gt(job.entrySpreadLimitBps)) {
+        return pause(owner, job, 'The new entry spread exceeds the approved spread. No orders were sent.');
       }
       return open(owner, job, quote);
     }

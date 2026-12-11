@@ -46,7 +46,10 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
         throw new Error('Venue position data is catching up to the confirmed fills. Try again shortly.');
       }
       const openingLeg = position.legs[index];
-      if (state.openOrders || size.abs().gt(openingLeg.quantity) ||
+      const confirmedOpening = position.attempt?.action === 'open' && position.attempt.orders
+        .find(order => order.venue === openingLeg.venue && order.status === 'confirmed');
+      const managedSize = position.closeCaps?.[index] ?? confirmedOpening?.size ?? openingLeg.quantity;
+      if (state.openOrders || size.abs().gt(managedSize) ||
         (openingLeg.side === 'buy' ? size.lt(0) : size.gt(0))) {
         throw new Error('Venue positions or open orders no longer match this pair.');
       }
@@ -124,9 +127,11 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
         value.automation = { holdMinutes, reopenMinutes, notional: Number(input.notional), long: input.long, short: input.short };
       }
       const [buy, sell] = planned;
+      const limitGap = dec(buy.limit).minus(sell.limit);
       value.entrySpread = {
         estimated: dec(buy.average).minus(sell.average).mul(buy.quantity).toFixed(),
-        worst: dec(buy.limit).minus(sell.limit).mul(buy.quantity).toFixed(),
+        worst: limitGap.mul(buy.quantity).toFixed(),
+        worstBps: limitGap.mul(20_000).div(dec(buy.limit).plus(sell.limit)).toFixed(),
       };
     }
     for (const leg of planned) orderBooks?.warm(leg.venue, leg);
@@ -150,10 +155,10 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       const confirmed = currentAttempt?.orders.every(order => order.status === 'confirmed');
       position.sizes = sizes.map(size => size.toFixed());
       if (states.some(state => state.openOrders)) position.status = 'needs_attention';
-      else if (flat && confirmed && currentAttempt.action === 'close') position.status = 'closed';
+      else if (flat && confirmed && (currentAttempt.action === 'close' || position.everOpen)) position.status = 'closed';
       else if (flat && confirmed && !position.everOpen) position.status = 'no_fill';
       else if (flat) position.status = 'needs_attention';
-      else if (matched && currentAttempt?.action === 'open') position.status = 'open';
+      else if (matched && confirmed && currentAttempt.action === 'open') position.status = 'open';
       else position.status = 'needs_attention';
       if (position.status !== 'needs_attention') position.everOpen ||= !flat;
     } catch {
@@ -269,7 +274,9 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       const { market } = contexts.find(candidate => candidate.venue === leg.venue);
       checkExecutionBook(leg, market, action === 'open' ? 5_000 : undefined);
     }
+    if (expires <= Date.now()) throw new Error('Quote expired before order submission.');
     const submissions = legs.map(leg => ({ venue: leg.venue, id: orderId(), status: 'unknown' }));
+    if (action === 'close') position.closeCaps = contexts.map(({ state }) => sizeOf(state).abs().toFixed());
     position.status = action === 'open' ? 'opening' : 'closing';
     position.attempt = { time: Date.now(), action, quoteId: id, orders: submissions };
     await store.putPosition(owner, position);
@@ -279,6 +286,10 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       if (result.status !== 'confirmed') return;
       position.attempt.orders[index] = result;
       if (action === 'open' && dec(result.size).gt(0)) position.everOpen = true;
+      if (action === 'close') {
+        const slot = contexts.indexOf(current);
+        position.closeCaps[slot] = dec(position.closeCaps[slot]).minus(result.size).toFixed();
+      }
       await store.putPosition(owner, position);
     }));
     const writeFailure = results.find(result => result.status === 'rejected');
@@ -302,10 +313,10 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     }
     const flat = sizes.every(size => size.isZero());
     if (action === 'close') {
+      position.closeCaps = sizes.map(size => size.abs().toFixed());
       const pending = position.attempt.orders.some(order => order.status === 'unknown');
       position.status = pending ? 'closing' : flat ? 'closed' : 'needs_attention';
-    }
-    else if (flat) position.status = 'no_fill';
+    } else if (flat) position.status = 'no_fill';
     else position.status = sizes[0].eq(sizes[1].negated()) ? 'open' : 'needs_attention';
     await store.putPosition(owner, position);
     return position;
