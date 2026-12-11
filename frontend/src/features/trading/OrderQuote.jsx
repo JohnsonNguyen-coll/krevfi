@@ -21,6 +21,11 @@ export function OrderQuote({ quote, busy, enabled, network, confirm }) {
         <div><dt>Exchange fee</dt><dd>{leg.fee == null ? 'Unavailable' : money(leg.fee)}</dd></div>
       </dl>
     </div>)}</div>
+    {quote.entrySpread && <div className="toolbar">
+      <span>Estimated entry spread <strong className={Number(quote.entrySpread.estimated) > 0 ? 'negative' : Number(quote.entrySpread.estimated) < 0 ? 'positive' : undefined}>{money(quote.entrySpread.estimated)}</strong></span>
+      <span>At both price limits <strong>{money(quote.entrySpread.worst)}</strong></span>
+      <span>Positive is a cost. Excludes fees.</span>
+    </div>}
     <p className="notice">Each venue can fill independently. If one leg fills less, the pair can have directional exposure.</p>
     <button className="button" disabled={busy || !enabled || !remaining} onClick={confirm}>
       {busy ? 'Submitting…' : action + (network === 'mainnet' ? ' on mainnet' : ' on testnet')}

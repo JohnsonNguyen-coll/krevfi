@@ -7,7 +7,7 @@ import { tradingStore } from './store.js';
 
 const owner = 'did:privy:tester';
 
-function setup({ failVenue, enabled = true } = {}) {
+function setup({ failVenue, enabled = true, openingBook } = {}) {
   const store = tradingStore(':memory:', randomBytes(32), 'testnet');
   const sizes = { qfex: dec(0), tradexyz: dec(0) };
   const calls = [];
@@ -17,7 +17,7 @@ function setup({ failVenue, enabled = true } = {}) {
       market: async asset => ({
         symbol: asset, marketId: asset, time: Date.now(), step: dec('0.001'), minimum: dec('0.1'),
         bids: positiveLevels([['100', '10']]), asks: positiveLevels([['101', '10']]),
-        priceLimit: cap => cap,
+        priceLimit: cap => cap, ...openingBook?.(venue),
       }),
       accountState: async () => ({ size: sizes[venue], openOrders: false, available: '2000', takerFee: null }),
       submit: async (connection, leg, reduceOnly, id) => {
@@ -43,6 +43,8 @@ test('opens equal units and closes both legs with reduce-only orders', async () 
   const { service, review, calls, refreshAfterVenueLag } = setup();
   const quote = await review();
   assert.equal(quote.legs[0].quantity, quote.legs[1].quantity);
+  assert.equal(quote.entrySpread.estimated, quote.legs[0].quantity);
+  assert.ok(dec(quote.entrySpread.worst).gt(quote.entrySpread.estimated));
   await assert.rejects(service.execute('did:privy:other', quote.id), /Quote expired/);
   const result = await service.execute(owner, quote.id);
   await assert.rejects(service.execute(owner, quote.id), /Quote expired/);
@@ -87,4 +89,27 @@ test('connection ownership is scoped by venue and an account can only belong to 
   assert.equal(store.getConnection(owner, 'qfex').secret, 'test');
   assert.equal(store.getConnection('did:privy:other', 'qfex'), undefined);
   assert.throws(() => store.putConnection('did:privy:other', 'qfex', 'qfex-account', { secret: 'test' }), /UNIQUE/);
+});
+
+test('opening submits neither leg if a fresh price exceeds the confirmed limit', async () => {
+  let repriced = false;
+  const { service, review, calls } = setup({
+    openingBook: venue => repriced && venue === 'tradexyz'
+      ? { asks: positiveLevels([['102', '10']]) } : undefined,
+  });
+  const quote = await review();
+  repriced = true;
+  await assert.rejects(service.execute(owner, quote.id), /cannot fill the requested size within the price limit/);
+  assert.equal(calls.length, 0);
+});
+
+test('opening rejects an order book more than five seconds old at confirmation', async () => {
+  let stale = false;
+  const { service, review, calls } = setup({
+    openingBook: venue => stale && venue === 'qfex' ? { time: Date.now() - 5_100 } : undefined,
+  });
+  const quote = await review();
+  stale = true;
+  await assert.rejects(service.execute(owner, quote.id), /order book is stale/);
+  assert.equal(calls.length, 0);
 });

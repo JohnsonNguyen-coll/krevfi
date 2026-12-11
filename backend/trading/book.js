@@ -6,8 +6,8 @@ export const positiveLevels = levels => levels
   .map(([price, size]) => [dec(price), dec(size)])
   .filter(([price, size]) => price.isFinite() && size.isFinite() && price.gt(0) && size.gt(0));
 
-export function validateBook({ bids, asks, time }, now = Date.now()) {
-  if (!Number.isFinite(time) || time < now - 15_000 || time > now + 3000 || !bids.length || !asks.length ||
+export function validateBook({ bids, asks, time }, now = Date.now(), maxAge = 15_000) {
+  if (!Number.isFinite(time) || time < now - maxAge || time > now + 3000 || !bids.length || !asks.length ||
     bids[0][0].gte(asks[0][0])) throw new Error('The venue order book is stale or unavailable.');
 }
 

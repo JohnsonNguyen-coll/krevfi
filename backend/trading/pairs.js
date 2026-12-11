@@ -113,6 +113,13 @@ export function pairService(store, adapters, ordersEnabled) {
       id: randomUUID(), asset, action, positionId: position?.id,
       legs: planned, slippageBps: cap, expires: now + 25_000,
     };
+    if (action === 'open') {
+      const [buy, sell] = planned;
+      value.entrySpread = {
+        estimated: dec(buy.average).minus(sell.average).mul(buy.quantity).toFixed(),
+        worst: dec(buy.limit).minus(sell.limit).mul(buy.quantity).toFixed(),
+      };
+    }
     if (quotes.size >= 1000) throw new Error('Quote service is busy.');
     quotes.set(value.id, { owner, value, accounts: new Map(legs.map(leg => [leg.venue, leg.connection.account])) });
     return value;
@@ -154,12 +161,27 @@ export function pairService(store, adapters, ordersEnabled) {
     quotes.delete(id);
     const { asset, action, legs, positionId, expires } = pending.value;
     const position = positionId ? getPosition(owner, positionId) : { id, asset, legs, everOpen: false };
-    const contextLegs = action === 'open' ? legs : position.legs.map(leg => ({
-      venue: leg.venue, side: leg.side === 'buy' ? 'sell' : 'buy',
+    const contextLegs = action === 'open' ? legs : position.legs;
+    const accounts = await Promise.all(contextLegs.map(async leg => {
+      const { venue } = leg;
+      const adapter = adapters[venue];
+      const connection = store.getConnection(owner, venue);
+      if (!connection || pending.accounts.get(venue) !== connection.account) {
+        throw new Error('A venue account changed. Request a new quote.');
+      }
+      const [state, account] = await Promise.all([
+        adapter.accountState(connection, leg),
+        adapter.validate ? adapter.validate(connection) : connection.account,
+      ]);
+      if (account !== connection.account) throw new Error('An order credential no longer belongs to the connected account.');
+      return { venue, adapter, connection, state };
     }));
-    const contexts = await context(owner, asset, contextLegs);
-    if (expires <= Date.now()) throw new Error('Quote expired before the venue checks finished.');
-    if (contexts.some(leg => pending.accounts.get(leg.venue) !== leg.connection.account)) {
+    if (expires <= Date.now()) throw new Error('Quote expired while checking venue accounts.');
+    const contexts = await Promise.all(accounts.map(async entry => ({
+      ...entry, market: await entry.adapter.market(asset),
+    })));
+    if (expires <= Date.now()) throw new Error('Quote expired before the order book checks finished.');
+    if (contexts.some(({ venue, connection }) => store.getConnection(owner, venue)?.account !== connection.account)) {
       throw new Error('A venue account changed. Request a new quote.');
     }
     if (action === 'open') {
@@ -171,14 +193,10 @@ export function pairService(store, adapters, ordersEnabled) {
         throw new Error('Position size changed. Request a new close quote.');
       }
     }
-    await Promise.all(contexts.map(async ({ adapter, connection }) => {
-      if (adapter.validate && await adapter.validate(connection) !== connection.account) throw new Error('An order credential no longer belongs to the connected account.');
-    }));
-    if (expires <= Date.now()) throw new Error('Quote expired while checking venue credentials.');
     for (const leg of legs) {
       const { market } = contexts.find(candidate => candidate.venue === leg.venue);
       if (market.symbol !== leg.symbol || market.marketId !== leg.marketId) throw new Error('A venue market changed. Request a new quote.');
-      validateBook(market);
+      validateBook(market, Date.now(), action === 'open' ? 5_000 : undefined);
       walk(leg.side === 'buy' ? market.asks : market.bids, leg.quantity, leg.side, dec(leg.limit));
     }
     const submissions = legs.map(leg => ({ venue: leg.venue, id: orderId(), status: 'unknown' }));
