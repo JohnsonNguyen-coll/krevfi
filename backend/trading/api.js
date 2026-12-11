@@ -1,7 +1,10 @@
 import { resolve } from 'node:path';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { pairService, active } from './pairs.js';
+import { pairService, active, tradeAssets } from './pairs.js';
 import { qfexAdapter } from './qfex.js';
+import { arcusAdapter } from './arcus.js';
+import { riseAdapter } from './risex.js';
+import { txFlowAdapter } from './txflow.js';
 import { tradingStore } from './store.js';
 import { tradeXyzAdapter } from './tradexyz.js';
 
@@ -21,11 +24,12 @@ async function readJson(request) {
 export function createTradingApi(env, root) {
   const appId = env.VITE_PRIVY_APP_ID?.trim();
   const key = Buffer.from(env.KREVFI_CREDENTIAL_KEY ?? '', 'base64');
-  const network = env.KREVFI_TRADE_NETWORK === 'mainnet' ? 'mainnet' : 'testnet';
-  const enabled = env.KREVFI_ENABLE_ORDERS === 'true' && ['mainnet', 'testnet'].includes(env.KREVFI_TRADE_NETWORK);
-  const adapters = { qfex: qfexAdapter(network), tradexyz: tradeXyzAdapter(network) };
+  const network = env.KREVFI_TRADE_NETWORK === 'testnet' ? 'testnet' : 'mainnet';
+  const enabled = env.KREVFI_ENABLE_ORDERS === 'true' && (!env.KREVFI_TRADE_NETWORK || ['mainnet', 'testnet'].includes(env.KREVFI_TRADE_NETWORK));
+  const adapters = { qfex: qfexAdapter(network), tradexyz: tradeXyzAdapter(network), arcus: arcusAdapter(network), risex: riseAdapter(network), txflow: txFlowAdapter(network) };
   const allowed = Object.keys(adapters);
   const keys = appId && createRemoteJWKSet(new URL('https://api.privy.io/v1/apps/' + encodeURIComponent(appId) + '/jwks.json'));
+  const configured = key.length === 32 && Boolean(keys);
   const pending = new Set();
   let store, pairs;
 
@@ -37,9 +41,9 @@ export function createTradingApi(env, root) {
       response.end(JSON.stringify(body));
     };
     if (request.method === 'GET' && path === '/api/trading/config') {
-      return send(200, { configured: key.length === 32 && Boolean(keys), network, enabled, venues: allowed });
+      return send(200, { configured, network, enabled: configured && enabled, venues: allowed, assetsByVenue: tradeAssets });
     }
-    if (!keys || key.length !== 32) return send(503, { error: 'Trading connections are not configured on this server.' });
+    if (!configured) return send(503, { error: 'Trading connections are not configured on this server.' });
     let owner;
     try {
       const token = request.headers.authorization;
@@ -73,8 +77,9 @@ export function createTradingApi(env, root) {
           if (inUse) return send(409, { error: 'Close or reconcile the active pair before disconnecting this venue.' });
           store.removeConnection(owner, venue);
         } else {
-          const credentials = venue === 'qfex' ? { publicKey: input.publicKey, secret: input.secret }
-            : { account: input.account, agentKey: input.agentKey };
+          const fields = venue === 'arcus' ? ['address', 'accountIndex', 'seed']
+            : venue === 'qfex' ? ['publicKey', 'secret'] : ['account', 'agentKey'];
+          const credentials = Object.fromEntries(fields.map(field => [field, typeof input[field] === 'string' ? input[field].trim() : '']));
           try {
             const account = await adapters[venue].validate(credentials);
             if (inUse && previous?.account !== account) return send(409, { error: 'An active pair uses the current venue account.' });

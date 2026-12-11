@@ -6,8 +6,6 @@ import { TradeLeg } from './TradeLeg.jsx';
 import { TradeSummary } from './TradeSummary.jsx';
 import { TradingAccess, useTrading } from './TradingSession.jsx';
 
-const orderAssets = new Set(['NVDA', 'TSLA', 'AAPL', 'MSFT']);
-
 export function PairTrade({ draft, update, marketCatalog }) {
   const { long, short, asset, size, spread } = draft;
   const { account, config, authenticated, request, reload } = useTrading();
@@ -21,11 +19,10 @@ export function PairTrade({ draft, update, marketCatalog }) {
   const notional = Number(size);
   const slippage = Number(slippageBps);
   const reason = !long || !short || long === short ? 'Select a venue for each leg.' :
-    !orderAssets.has(asset) ? 'This market is available for funding research. Order entry covers supported equity pairs.' :
     fee == null || notional > 100_000 ? 'Enter a notional above $0 and up to $100,000 per leg.' :
     !Number.isInteger(slippage) || slippage < 1 || slippage > 200 ? 'Enter a slippage limit from 1 to 200 bps.' :
     !config?.configured ? 'Trading setup is unavailable on this server.' :
-    ![long, short].every(venue => config.venues.includes(venue)) ? 'Order entry for this venue pair is unavailable.' :
+    ![long, short].every(venue => config.assetsByVenue?.[venue]?.includes(asset)) ? 'Order entry is unavailable for this asset and venue combination.' :
     !authenticated ? 'Sign in and connect both venues to review a quote.' :
     ![long, short].every(venue => account.connections.includes(venue)) ? 'Connect both venues to review a quote.' : '';
 

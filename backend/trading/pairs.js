@@ -1,7 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { dec, prepareLeg, sameQuantity, validateBook } from './book.js';
+import { dec, prepareLeg, sameQuantity, validateBook, walk } from './book.js';
 
-const equities = new Set(['NVDA', 'TSLA', 'AAPL', 'MSFT']);
+const equities = ['NVDA', 'TSLA', 'AAPL', 'MSFT'];
+const mixed = [...equities, 'BTC', 'ETH', 'SOL'];
+export const tradeAssets = { qfex: equities, tradexyz: equities, arcus: mixed, risex: mixed, txflow: mixed };
 export const active = position => !['closed', 'no_fill'].includes(position.status);
 const orderId = () => randomBytes(16).toString('hex');
 const sizeOf = state => {
@@ -28,7 +30,8 @@ export function pairService(store, adapters, ordersEnabled) {
     if (store.listPositions(owner).some(row => active(row) && row.asset === asset)) {
       throw new Error('This asset already has an active pair or an order awaiting reconciliation.');
     }
-    for (const { state } of legs) {
+    for (const { state, market } of legs) {
+      if (market.reduceOnly) throw new Error('A selected venue currently only accepts position reductions.');
       if (!sizeOf(state).isZero() || state.openOrders) {
         throw new Error('Both venue accounts must be flat with no open orders for this asset.');
       }
@@ -47,8 +50,12 @@ export function pairService(store, adapters, ordersEnabled) {
     }
   }
 
-  function quoteLeg(leg, quantity, cap) {
+  function quoteLeg(leg, quantity, cap, reduceOnly = false) {
     const costs = prepareLeg(leg.market, leg.side, quantity, cap);
+    if ((leg.market.maximum != null && dec(quantity).gt(leg.market.maximum)) ||
+        (!reduceOnly && leg.market.minimumNotional != null && dec(quantity).mul(costs.limit).lt(leg.market.minimumNotional))) {
+      throw new Error('The order is outside the venue’s allowed size or notional.');
+    }
     return {
       venue: leg.venue, side: leg.side, quantity, symbol: leg.market.symbol, marketId: leg.market.marketId, ...costs,
       fee: leg.state.takerFee == null ? null : dec(costs.value).mul(leg.state.takerFee).toFixed(),
@@ -78,9 +85,9 @@ export function pairService(store, adapters, ordersEnabled) {
     const sideByVenue = position ? position.legs.map(leg => ({
       venue: leg.venue, side: leg.side === 'buy' ? 'sell' : 'buy',
     })) : [{ venue: input.long, side: 'buy' }, { venue: input.short, side: 'sell' }];
-    if (!equities.has(asset) || sideByVenue[0].venue === sideByVenue[1].venue ||
-      sideByVenue.some(leg => !Object.hasOwn(adapters, leg.venue))) {
-      throw new Error('Choose a supported TradeXYZ and QFEX equity pair.');
+    if (sideByVenue[0].venue === sideByVenue[1].venue ||
+        sideByVenue.some(leg => !Object.hasOwn(adapters, leg.venue) || !tradeAssets[leg.venue].includes(asset))) {
+      throw new Error('Choose two distinct venues that offer compatible order entry for this asset.');
     }
     const legs = await context(owner, asset, sideByVenue);
     let planned;
@@ -96,7 +103,7 @@ export function pairService(store, adapters, ordersEnabled) {
       checkClose(position, legs);
       planned = legs.flatMap(leg => {
         const size = sizeOf(leg.state).abs();
-        return size.isZero() ? [] : [quoteLeg(leg, size.toFixed(), cap)];
+        return size.isZero() ? [] : [quoteLeg(leg, size.toFixed(), cap, true)];
       });
       if (!planned.length) throw new Error('The venue accounts are flat. Refresh the pair to reconcile it.');
     }
@@ -118,7 +125,7 @@ export function pairService(store, adapters, ordersEnabled) {
         return position;
       }
       const states = await Promise.all(position.legs.map(leg => adapters[leg.venue]
-        .accountState(store.getConnection(owner, leg.venue), { symbol: leg.symbol })));
+        .accountState(store.getConnection(owner, leg.venue), { symbol: leg.symbol, marketId: leg.marketId })));
       const sizes = states.map(sizeOf);
       const matched = sizes[0].gt(0) && sizes[0].eq(sizes[1].negated()) &&
         sizes[0].lte(position.legs[0].quantity);
@@ -127,7 +134,8 @@ export function pairService(store, adapters, ordersEnabled) {
       const confirmed = currentAttempt?.orders.every(order => order.status === 'confirmed');
       position.sizes = sizes.map(size => size.toFixed());
       if (states.some(state => state.openOrders)) position.status = 'needs_attention';
-      else if (flat && confirmed) position.status = position.everOpen ? 'closed' : 'no_fill';
+      else if (flat && confirmed && currentAttempt.action === 'close') position.status = 'closed';
+      else if (flat && confirmed && !position.everOpen) position.status = 'no_fill';
       else if (flat) position.status = 'needs_attention';
       else if (matched && currentAttempt?.action === 'open') position.status = 'open';
       else position.status = 'needs_attention';
@@ -163,13 +171,23 @@ export function pairService(store, adapters, ordersEnabled) {
         throw new Error('Position size changed. Request a new close quote.');
       }
     }
+    await Promise.all(contexts.map(async ({ adapter, connection }) => {
+      if (adapter.validate && await adapter.validate(connection) !== connection.account) throw new Error('An order credential no longer belongs to the connected account.');
+    }));
+    if (expires <= Date.now()) throw new Error('Quote expired while checking venue credentials.');
+    for (const leg of legs) {
+      const { market } = contexts.find(candidate => candidate.venue === leg.venue);
+      if (market.symbol !== leg.symbol || market.marketId !== leg.marketId) throw new Error('A venue market changed. Request a new quote.');
+      validateBook(market);
+      walk(leg.side === 'buy' ? market.asks : market.bids, leg.quantity, leg.side, dec(leg.limit));
+    }
     const submissions = legs.map(leg => ({ venue: leg.venue, id: orderId(), status: 'unknown' }));
     position.status = action === 'open' ? 'opening' : 'closing';
     position.attempt = { time: Date.now(), action, orders: submissions };
     store.putPosition(owner, position);
     const outcomes = await Promise.allSettled(legs.map((leg, index) => {
       const current = contexts.find(candidate => candidate.venue === leg.venue);
-      return current.adapter.submit(current.connection, leg, action === 'close', submissions[index].id);
+      return current.adapter.submit(current.connection, leg, action === 'close', submissions[index].id, current.market);
     }));
     position.attempt.orders = outcomes.map((result, index) => result.status === 'fulfilled'
       ? { ...submissions[index], ...result.value, status: 'confirmed' } : submissions[index]);

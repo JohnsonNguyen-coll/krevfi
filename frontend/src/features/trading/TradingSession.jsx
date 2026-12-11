@@ -54,16 +54,21 @@ function AuthenticatedSession({ children }) {
   }}>{children}</TradingContext.Provider>;
 }
 
+function PublicTradingSession({ children }) {
+  const config = useConfig();
+  return <TradingContext.Provider value={{ account: empty, config }}>{children}</TradingContext.Provider>;
+}
+
 export function TradingSession({ children }) {
   return appId ? <AuthenticatedSession>{children}</AuthenticatedSession>
-    : <TradingContext.Provider value={{ account: empty, config: { configured: false } }}>{children}</TradingContext.Provider>;
+    : <PublicTradingSession>{children}</PublicTradingSession>;
 }
 
 export function TradingAccess() {
   const { config, authenticated, login, ready, loadError } = useTrading();
   if (loadError) return <p className="notice" role="status">{loadError}</p>;
   if (!config) return <p className="notice">Checking trading availability…</p>;
-  if (!config.configured) return <p className="notice">Trading connections are unavailable on this server.</p>;
+  if (!config.configured) return <p className="notice">{config.network === 'mainnet' ? 'Mainnet' : 'Trading'} · Sign-in setup required</p>;
   if (!authenticated) return <button className="button secondary compact" disabled={!ready} onClick={login}>Sign in to connect venues</button>;
   return <p className="notice">{config.network === 'mainnet' ? 'Mainnet · Real funds' : 'Testnet · Test funds'}
     {!config.enabled && ' · Order submission disabled'}</p>;

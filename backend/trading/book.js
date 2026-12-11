@@ -41,6 +41,8 @@ export function sameQuantity(target, long, short) {
 
 export function prepareLeg(market, side, quantity, capBps) {
   validateBook(market);
+  const amount = dec(quantity);
+  if (!amount.isFinite() || amount.lte(0) || !amount.div(market.step).isInteger()) throw new Error('The quantity does not match the venue’s lot size.');
   const levels = side === 'buy' ? market.asks : market.bids;
   const cap = levels[0][0].mul(dec(1).plus(dec(capBps).div(10_000).times(side === 'buy' ? 1 : -1)));
   const limit = market.priceLimit(cap, side);
