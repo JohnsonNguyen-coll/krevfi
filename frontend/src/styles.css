@@ -138,10 +138,6 @@ dd{margin:0;font-family:var(--number)}
 
 .venue-name,.ticker-pair{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
 .venue-name img{object-fit:contain;flex:none;border-radius:3px}
-.coverage{border-top:1px solid var(--line);padding:12px 16px;color:var(--muted);font-size:.88rem}
-.coverage div{display:flex;flex-wrap:wrap;gap:8px 18px;padding-top:10px}
-.coverage small{color:var(--muted);margin-left:4px}
-.coverage div span{color:var(--ink)}
 .real-chart{padding:16px;border-top:1px solid var(--line)}
 .real-chart svg{display:block;width:100%;max-height:190px;margin-top:10px}
 .venue-connection, .connection-form, .order-quote, .position-card { display: grid; gap: 14px; }

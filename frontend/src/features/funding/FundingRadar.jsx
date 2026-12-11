@@ -103,14 +103,6 @@ export function FundingRadar({ create, asset, setAsset, marketCatalog }) {
         setPage={next => { setPage(next); setChartRow(null); }} />
       {chartRow && <FundingChart row={chartRow} start={range.start} end={range.end} />}
       <p className="panel-note">Historical APR is annualized on one leg’s notional. Results use settled funding and exclude trading costs.</p>
-      {currentResult && <details className="coverage"><summary>Venue coverage</summary><div>
-        {currentResult.series.filter(row => !venue || row.venue === venue).map(row => <span key={row.venue}><Venue id={row.venue} /> <small>{({
-          unavailable: 'Feed not configured', error: 'Feed unavailable', empty: 'No settled funding',
-          partial: 'Incomplete history', complete: 'Complete history', 'no-market': 'No matching market',
-          'history-required': 'No verified settlement history',
-        })[row.coverage]}{row.current && Number.isFinite(row.current.time) && Date.now() - row.current.time < 180_000
-          ? ' · Current ' + percent(row.current.rate, 4) + ' / ' + row.current.periodMinutes + ' min' : ''}</small></span>)}
-      </div></details>}
     </section>
   </>;
 }
