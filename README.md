@@ -22,7 +22,7 @@ Set `VITE_PRIVY_APP_ID` in `.env` to enable sign-in. Add the browser origin in t
 - Funding Radar connects to Lighter, TradeXYZ on Hyperliquid, Ondo, RISEx, Arcus, QFEX and Bullet for native history. Radar ranks pairs with a complete selected window of up to 30 days. Asset listings vary by venue.
 - The asset picker refreshes from venue perpetual-market catalogs, including Reya and TxFlow. Cross-venue rows use an exact underlying ticker match. Aliases, ambiguous duplicate listings and spot markets are excluded from the matching logic.
 - For Reya, TxFlow and Decibel, set the optional server-side `LORIS_API_KEY` for access to the Loris settlement endpoint. Reya and TxFlow can also report current rates separately. Landing charts and tickers contain labeled illustrative values.
-- Create Bot has order adapters for QFEX, TradeXYZ, Arcus, RISEx and TxFlow. Connect a QFEX trading key, a named Hyperliquid API wallet, an Arcus trade-only Ed25519 key on an eligible subaccount, a registered RISEx session key, or an approved TxFlow agent. The other Radar venues currently supply data only. It sizes both legs in the same underlying units and quotes using order-book depth. Positions supports reconciliation and an explicit reduce-only close quote. The initial market list includes NVDA, TSLA, AAPL and MSFT. Arcus, RISEx and TxFlow additionally support BTC, ETH and SOL when the matching venue markets are open.
+- Create Bot supports order entry on Lighter, TradeXYZ, Ondo, RISEx, Reya, Arcus, QFEX, TxFlow, Decibel and Bullet when the server and venue accounts are configured. It sizes both legs in the same underlying units and quotes using order-book depth. Positions supports reconciliation and an explicit reduce-only close quote. Available assets depend on both venues.
 - The platform fee preview uses 3 bps on four assumed fills at the entered notional per leg. Collection and account-specific exchange fee estimates are pending.
 - `frontend/` contains the React app and public brand assets. `backend/` contains the funding and trading APIs. Shared project commands and environment configuration live at the repository root.
 - Logo source URLs are tracked in `frontend/src/brands.json`. Product UI rules are in `DESIGN.md`.
@@ -30,6 +30,14 @@ Set `VITE_PRIVY_APP_ID` in `.env` to enable sign-in. Add the browser origin in t
 Commit completed changes with a Conventional Commit in English without a parenthesized scope.
 
 ## Local trading configuration
+
+### Decibel mainnet
+
+Create a Geomi API key for Krevfi's backend and put it in `.env` as `DECIBEL_NODE_API_KEY`. Restart the server after saving. Krevfi uses this key for Decibel REST and Aptos fullnode requests. [Decibel setup guide](https://docs.decibel.trade/quickstart/node-api-key) · [Geomi API keys](https://geomi.dev/docs/api-keys)
+
+In Create Bot, each user connects a Decibel subaccount and a dedicated API wallet authorized to trade perps on that subaccount. That wallet needs APT for transaction fees. [Decibel API wallet settings](https://app.decibel.trade/api)
+
+### Shared settings
 
 Use the values in `.env.example` as a starting point for `.env`. Configure `VITE_PRIVY_APP_ID` and set a server-only `KREVFI_CREDENTIAL_KEY` to the output of `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. The local SQLite store under `work/` encrypts account credentials with this key. Keep the key across restarts and run one server process for this database.
 

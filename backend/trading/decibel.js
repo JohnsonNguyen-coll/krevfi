@@ -26,7 +26,7 @@ export function decibelOrderArguments(account, leg, market, reduceOnly, id) {
 }
 
 export function decibelAdapter(token) {
-  const aptos = new Aptos(new AptosConfig({ network: Network.MAINNET }));
+  const aptos = new Aptos(new AptosConfig({ network: Network.MAINNET, clientConfig: { API_KEY: token } }));
   const read = (route, query) => requestJson('https://api.mainnet.aptoslabs.com', '/decibel/api/v1/' + route, query, {
     headers: { Authorization: 'Bearer ' + token },
   });
