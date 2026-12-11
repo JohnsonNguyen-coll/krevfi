@@ -1,11 +1,12 @@
 import { privateKeyToAccount } from 'viem/accounts';
 import { amount, requestJson } from '../fundingSources.js';
 import { dec, onStep, positiveLevels } from './book.js';
+import { readReyaPerpAccounts, readReyaTradingPermission } from './reyaSetup.js';
+import { reyaChainId, reyaOrdersGateway } from '../../frontend/src/features/trading/reyaPermission.js';
 
 const host = 'https://api.reya.xyz';
 const exchangeId = 2;
-const chainId = 1729;
-const domain = { name: 'Reya', version: '1', verifyingContract: '0xfc8c96be87da63cecddbf54abfa7b13ee8044739' };
+const domain = { name: 'Reya', version: '1', verifyingContract: reyaOrdersGateway };
 const orderFields = [
   ['accountId', 'uint128'], ['marketId', 'uint128'], ['exchangeId', 'uint128'], ['orderType', 'uint8'],
   ['quantity', 'int256'], ['limitPrice', 'uint256'], ['triggerPrice', 'uint256'], ['timeInForce', 'uint8'],
@@ -42,7 +43,7 @@ export async function signReyaOrder(connection, leg, reduceOnly, clientOrderId, 
   const signature = await signer.signTypedData({
     domain, types, primaryType: 'Order',
     message: {
-      verifyingChainId: BigInt(chainId), deadline: BigInt(deadline),
+      verifyingChainId: BigInt(reyaChainId), deadline: BigInt(deadline),
       order: {
         accountId: BigInt(accountId), marketId: BigInt(leg.marketId), exchangeId: BigInt(exchangeId), orderType: 0,
         quantity: e18(leg.quantity) * (isBuy ? 1n : -1n), limitPrice: e18(leg.limit), triggerPrice: 0n,
@@ -66,15 +67,11 @@ export function reyaAdapter() {
     const owner = ownerAddress(connection);
     const id = accountNumber(connection);
     const signer = privateKeyToAccount(connection.agentKey).address.toLowerCase();
-    const [accounts, permissions] = await Promise.all([
-      wallet(owner, 'accounts'),
-      requestJson(host, '/api/trading/wallet/' + owner + '/apiWalletStatus'),
+    const [accounts, authorized] = await Promise.all([
+      readReyaPerpAccounts(owner), readReyaTradingPermission(owner, signer),
     ]);
-    if (signer === owner || !Array.isArray(permissions.enabledApiWallets)
-        || !permissions.enabledApiWallets.some(value => typeof value === 'string' && value.toLowerCase() === signer)) {
-      throw new Error('Authorize the generated signer on Reya first.');
-    }
-    if (!accounts.some(row => row.accountId === id && ['MAINPERP', 'SUBPERP', 'AGENTPERP'].includes(row.type))) {
+    if (signer === owner || !authorized) throw new Error('The Reya signer does not have trading permission.');
+    if (!accounts.some(row => row.id === String(id))) {
       throw new Error('The selected perp account does not belong to this Reya wallet.');
     }
     return owner + ':' + id;

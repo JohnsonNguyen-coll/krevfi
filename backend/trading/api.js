@@ -1,11 +1,11 @@
 import { resolve } from 'node:path';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { pairService, active, tradeAssets } from './pairs.js';
 import { qfexAdapter } from './qfex.js';
 import { lighterAdapter } from './lighter.js';
 import { decibelAdapter } from './decibel.js';
 import { reyaAdapter } from './reya.js';
+import { createReyaSetup } from './reyaSetup.js';
 import { bulletAdapter } from './bullet.js';
 import { ondoAdapter } from './ondo.js';
 import { arcusAdapter } from './arcus.js';
@@ -46,8 +46,7 @@ export function createTradingApi(env, root) {
   const keys = appId && createRemoteJWKSet(new URL('https://api.privy.io/v1/apps/' + encodeURIComponent(appId) + '/jwks.json'));
   const configured = key.length === 32 && Boolean(keys);
   const pending = new Set();
-  const reyaSigners = new Map();
-  let store, pairs;
+  let store, pairs, reyaSetup;
 
   return async function tradingApi(request, response, next) {
     const path = new URL(request.url, 'http://localhost').pathname;
@@ -84,19 +83,13 @@ export function createTradingApi(env, root) {
       if (!mutate) return send(404, { error: 'Unknown trading endpoint.' });
       if (!String(request.headers['content-type']).startsWith('application/json')) return send(415, { error: 'Use JSON.' });
       const input = await readJson(request);
-      if (path === '/api/trading/reya-signer') {
+      if (path.startsWith('/api/trading/reya-')) {
         if (!adapters.reya) return send(400, { error: 'Reya trading is available on mainnet.' });
-        if (store.getConnection(owner, 'reya')) return send(409, { error: 'Disconnect the existing Reya signer first.' });
-        const now = Date.now();
-        for (const [user, entry] of reyaSigners) if (entry.expires <= now) reyaSigners.delete(user);
-        let signer = reyaSigners.get(owner);
-        if (!signer) {
-          if (reyaSigners.size >= 1_000) return send(503, { error: 'Signer setup is busy. Try again later.' });
-          const agentKey = generatePrivateKey();
-          signer = { agentKey, address: privateKeyToAccount(agentKey).address, expires: now + 30 * 60_000 };
-          reyaSigners.set(owner, signer);
-        }
-        return send(200, { address: signer.address });
+        reyaSetup ??= createReyaSetup(store);
+        if (path === '/api/trading/reya-accounts') return send(200, { accounts: await reyaSetup.list(input.ownerWallet) });
+        if (path === '/api/trading/reya-signer') return send(200, await reyaSetup.prepare(owner, input));
+        if (path === '/api/trading/reya-authorize') return send(200, await reyaSetup.authorize(owner, input.signature));
+        if (path === '/api/trading/reya-status') return send(200, await reyaSetup.finish(owner));
       }
       if (path === '/api/trading/connect' || path === '/api/trading/disconnect') {
         const { venue } = input;
@@ -107,27 +100,18 @@ export function createTradingApi(env, root) {
           if (inUse) return send(409, { error: 'Close or reconcile the active pair before disconnecting this venue.' });
           store.removeConnection(owner, venue);
         } else {
+          if (venue === 'reya') return send(400, { error: 'Connect Reya with your owner wallet in Create Bot.' });
           const fields = venue === 'lighter' ? ['accountIndex', 'keyIndex', 'apiPrivateKey']
-            : venue === 'reya' ? ['ownerWallet', 'accountId']
             : venue === 'ondo' ? ['keyId', 'apiSecret']
             : venue === 'bullet' ? ['ownerAddress', 'delegateSeed']
             : venue === 'decibel' ? ['subaccount', 'apiWalletKey']
             : venue === 'arcus' ? ['address', 'accountIndex', 'seed']
             : venue === 'qfex' ? ['publicKey', 'secret'] : ['account', 'agentKey'];
           const credentials = Object.fromEntries(fields.map(field => [field, typeof input[field] === 'string' ? input[field].trim() : '']));
-          if (venue === 'reya') {
-            const signer = reyaSigners.get(owner);
-            if (!signer || signer.expires <= Date.now()) {
-              reyaSigners.delete(owner);
-              return send(400, { error: 'Generate a new Reya signer before verifying its authorization.' });
-            }
-            credentials.agentKey = signer.agentKey;
-          }
           try {
             const account = await adapters[venue].validate(credentials);
             if (inUse && previous?.account !== account) return send(409, { error: 'An active pair uses the current venue account.' });
             store.putConnection(owner, venue, account, credentials);
-            if (venue === 'reya') reyaSigners.delete(owner);
           } catch {
             return send(400, { error: 'Could not verify the venue account. Check the permissions, credentials and network.' });
           }

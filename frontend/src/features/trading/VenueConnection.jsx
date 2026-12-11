@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { venueName } from '../../markets.js';
 import { useTrading } from './TradingSession.jsx';
+import { ReyaConnection } from './ReyaConnection.jsx';
 
 const credentialsByVenue = {
   lighter: {
@@ -8,11 +9,7 @@ const credentialsByVenue = {
     help: 'Create a separate trading API key on Lighter Core. Enter the two indices and the generated API private key.',
     fields: [['accountIndex', 'Lighter account index'], ['keyIndex', 'API key index'], ['apiPrivateKey', 'Lighter API private key', 'password']],
   },
-  reya: {
-    credential: 'Reya account + authorized signer',
-    help: 'Generate a signer here, then authorize its public address in Reya API settings using your owner wallet.',
-    fields: [['ownerWallet', 'Reya owner wallet address'], ['accountId', 'Reya perp account ID']],
-  },
+  reya: { credential: 'Connect with your Reya owner wallet' },
   ondo: {
     credential: 'Ondo API Key ID + API Secret',
     help: 'In Ondo Perps, open API Keys and add a key with Trade permission. Leave Transfer disabled.',
@@ -40,7 +37,6 @@ export function VenueConnection({ venue }) {
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [signerAddress, setSignerAddress] = useState('');
   if (!config?.venues) return null;
   const schema = credentialsByVenue[venue];
   if (venue === 'decibel' && !config.venues.includes(venue)) return <div className="venue-credential-preview">
@@ -55,14 +51,6 @@ export function VenueConnection({ venue }) {
   </div>;
   const connected = account.connections.includes(venue);
 
-  async function generateSigner() {
-    setBusy(true);
-    setError('');
-    try { setSignerAddress((await request('reya-signer', {})).address); }
-    catch (failure) { setError(failure.message); }
-    finally { setBusy(false); }
-  }
-
   async function submit(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -73,7 +61,6 @@ export function VenueConnection({ venue }) {
       await request('connect', { venue, ...credentials });
       form.reset();
       setExpanded(false);
-      setSignerAddress('');
       await reload();
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
@@ -95,22 +82,14 @@ export function VenueConnection({ venue }) {
         <button className="button secondary compact" type="button" onClick={() => setExpanded(value => !value)} aria-expanded={expanded}>
           {expanded ? 'Hide connection form' : 'Connect ' + venueName(venue)}</button>
       </div>}
-    {expanded && !connected && <form className="connection-form" autoComplete="off" onSubmit={submit}>
+    {expanded && !connected && (venue === 'reya' ? <ReyaConnection /> : <form className="connection-form" autoComplete="off" onSubmit={submit}>
       <p className="notice">{schema.help}</p>
-      {venue === 'reya' && <>
-        {signerAddress ? <div className="form-field">
-          <span>Reya signer address</span>
-          <input aria-label="Reya signer address" value={signerAddress} readOnly onFocus={event => event.target.select()} />
-          <button className="button secondary compact" type="button" disabled={busy} onClick={generateSigner}>Refresh signer address</button>
-          <a href="https://app.reya.xyz/api-page" target="_blank" rel="noreferrer">Open Reya API settings</a>
-        </div> : <button className="button secondary compact" type="button" disabled={busy} onClick={generateSigner}>Generate signer</button>}
-      </>}
       {schema.fields.map(([name, label, type = 'text', defaultValue]) => <label className="form-field" key={name}>
         <span>{label}</span><input required type={type} name={name} defaultValue={defaultValue}
           autoCapitalize="none" spellCheck={false} autoComplete={type === 'password' ? 'new-password' : 'off'} />
       </label>)}
-      <button className="button compact" disabled={busy || (venue === 'reya' && !signerAddress)}>{busy ? 'Verifying…' : 'Verify & connect'}</button>
-    </form>}
+      <button className="button compact" disabled={busy}>{busy ? 'Verifying…' : 'Verify & connect'}</button>
+    </form>)}
     {error && <p className="notice" role="alert">{error}</p>}
   </div>;
 }

@@ -12,6 +12,10 @@ export function tradingStore(path, key, network) {
       network TEXT, owner TEXT, venue TEXT, account TEXT, secret TEXT,
       PRIMARY KEY(network, owner, venue), UNIQUE(network, venue, account)
     );
+    CREATE TABLE IF NOT EXISTS reya_signer_setup (
+      network TEXT, owner TEXT, expires INTEGER, secret TEXT,
+      PRIMARY KEY(network, owner)
+    );
     CREATE TABLE IF NOT EXISTS positions (
       network TEXT, owner TEXT, id TEXT, value TEXT, PRIMARY KEY(network, owner, id)
     );
@@ -32,6 +36,20 @@ export function tradingStore(path, key, network) {
   }
 
   return {
+    getReyaSetup(owner) {
+      const row = db.prepare('SELECT secret FROM reya_signer_setup WHERE network=? AND owner=?').get(network, owner);
+      return row && unseal(row.secret, JSON.stringify([network, owner, 'reya-signer-setup']));
+    },
+    putReyaSetup(owner, setup) {
+      const secret = seal(setup, JSON.stringify([network, owner, 'reya-signer-setup']));
+      db.prepare('DELETE FROM reya_signer_setup WHERE expires <= ?').run(Date.now());
+      db.prepare(`INSERT INTO reya_signer_setup VALUES (?,?,?,?)
+        ON CONFLICT(network, owner) DO UPDATE SET expires=excluded.expires, secret=excluded.secret`)
+        .run(network, owner, setup.expires, secret);
+    },
+    clearReyaSetup(owner) {
+      db.prepare('DELETE FROM reya_signer_setup WHERE network=? AND owner=?').run(network, owner);
+    },
     listConnections(owner) {
       return db.prepare('SELECT venue FROM connections WHERE network=? AND owner=?').all(network, owner).map(row => row.venue);
     },
