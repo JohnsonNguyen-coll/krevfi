@@ -22,6 +22,6 @@ export function LandingFooter() {
         <a href="/app#positions">Positions</a>
       </nav>
     </div>
-    <div className="container footer-bottom"><span>© {new Date().getFullYear()} Krevfi</span><a href="/app">Open App</a></div>
+    <div className="container footer-bottom"><span>© {new Date().getFullYear()} Krevfi</span></div>
   </footer>;
 }

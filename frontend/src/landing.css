@@ -62,8 +62,7 @@
 .footer-brand p { max-width: 31ch; }
 .landing-footer .footer-nav { display: grid; justify-items: start; gap: 8px; padding-top: 0; }
 .footer-nav h2 { margin: 0 0 4px; font-size: .9rem; color: var(--ink); }
-.footer-bottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block: 17px; border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem; }
-.footer-bottom a { color: var(--accent); }
+.footer-bottom { padding-block: 17px; border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem; }
 @media (max-width: 800px) {
   .feature-grid, .venue-section, .faq-grid { grid-template-columns: minmax(0, 1fr); }
 }
