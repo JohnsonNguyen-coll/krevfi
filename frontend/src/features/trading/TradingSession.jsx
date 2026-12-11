@@ -41,6 +41,14 @@ function AuthenticatedSession({ children }) {
     setAccount({ owner, data });
     setLoadError('');
   }, [owner, request]);
+  const applyPosition = useCallback(position => {
+    setAccount(previous => {
+      const data = previous?.owner === owner ? previous.data : empty;
+      const exists = data.positions.some(row => row.id === position.id);
+      const positions = exists ? data.positions.map(row => row.id === position.id ? position : row) : [position, ...data.positions];
+      return { owner, data: { ...data, positions } };
+    });
+  }, [owner]);
   useEffect(() => {
     if (!authenticated || !config?.configured) return;
     let cancelled = false;
@@ -49,7 +57,7 @@ function AuthenticatedSession({ children }) {
     return () => { cancelled = true; };
   }, [authenticated, config?.configured, owner, request]);
   return <TradingContext.Provider value={{
-    request, reload, account: authenticated && account?.owner === owner ? account.data : empty, config,
+    request, reload, applyPosition, account: authenticated && account?.owner === owner ? account.data : empty, config,
     authenticated, login, ready, loadError,
   }}>{children}</TradingContext.Provider>;
 }

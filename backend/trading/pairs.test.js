@@ -8,23 +8,31 @@ import { tradingStore } from './store.js';
 
 const owner = 'did:privy:tester';
 
-function setup({ failVenue, enabled = true, openingBook, orderBooks } = {}) {
+function setup({ failVenue, enabled = true, openingBook, orderBooks, beforeAccount, beforeMarket, beforeSubmit, fillSize } = {}) {
   const store = tradingStore(':memory:', randomBytes(32), 'testnet');
   const sizes = { qfex: dec(0), tradexyz: dec(0) };
   const calls = [];
   const adapters = Object.fromEntries(Object.keys(sizes).map(venue => {
     store.putConnection(owner, venue, venue + '-account', { secret: 'test' });
     return [venue, {
-      market: async (asset, liveBook) => ({
-        symbol: asset, marketId: asset, time: Date.now(), step: dec('0.001'), minimum: dec('0.1'),
-        bids: positiveLevels([['100', '10']]), asks: positiveLevels([['101', '10']]),
-        priceLimit: cap => cap, ...openingBook?.(venue), ...await liveBook?.(),
-      }),
-      accountState: async () => ({ size: sizes[venue], openOrders: false, available: '2000', takerFee: null }),
+      market: async (asset, liveBook) => {
+        await beforeMarket?.(venue);
+        return {
+          symbol: asset, marketId: asset, time: Date.now(), step: dec('0.001'), minimum: dec('0.1'),
+          bids: positiveLevels([['100', '10']]), asks: positiveLevels([['101', '10']]),
+          priceLimit: cap => cap, ...openingBook?.(venue), ...await liveBook?.(),
+        };
+      },
+      accountState: async () => {
+        await beforeAccount?.(venue);
+        return { size: sizes[venue], openOrders: false, available: '2000', takerFee: null };
+      },
       submit: async (connection, leg, reduceOnly, id) => {
         calls.push({ venue, reduceOnly, id });
         if (!reduceOnly && venue === failVenue) throw new Error('order response timed out');
-        const change = leg.side === 'buy' ? dec(leg.quantity) : dec(leg.quantity).negated();
+        await beforeSubmit?.(venue);
+        const fill = dec(fillSize?.(venue, leg) ?? leg.quantity);
+        const change = leg.side === 'buy' ? fill : fill.negated();
         sizes[venue] = sizes[venue].plus(change);
         return { size: change.abs().toFixed(), id };
       },
@@ -50,11 +58,13 @@ test('opens equal units and closes both legs with reduce-only orders', async () 
   const result = await service.execute(owner, quote.id);
   await assert.rejects(service.execute(owner, quote.id), /Quote expired/);
   assert.equal(calls.length, 2);
+  assert.equal(result.status, 'open');
   const open = await refreshAfterVenueLag(result);
   assert.equal(open.status, 'open');
   const closeQuote = await service.quote(owner, { positionId: open.id, slippageBps: 25 });
   const close = await service.execute(owner, closeQuote.id);
   assert.ok(calls.slice(2).every(call => call.reduceOnly));
+  assert.equal(close.status, 'closed');
   assert.equal((await refreshAfterVenueLag(close)).status, 'closed');
 });
 
@@ -133,6 +143,51 @@ test('uses a newer WebSocket book before submitting either leg', async () => {
   await assert.rejects(service.execute(owner, quote.id), /cannot fill the requested size/);
   assert.deepEqual(reads.sort(), ['qfex', 'tradexyz']);
   assert.equal(calls.length, 0);
+});
+
+test('checks both books while accounts are loading and submits both legs without waiting for either fill', async () => {
+  let checking = false;
+  const account = Promise.withResolvers();
+  const fill = Promise.withResolvers();
+  const entered = [];
+  const { store, service, review, calls } = setup({
+    beforeAccount: () => checking ? account.promise : undefined,
+    beforeMarket: venue => { if (checking) entered.push(venue); },
+    beforeSubmit: venue => venue === 'tradexyz' ? fill.promise : undefined,
+  });
+  const quote = await review();
+  checking = true;
+  const execution = service.execute(owner, quote.id);
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(entered.sort(), ['qfex', 'tradexyz']);
+    assert.equal(calls.length, 0);
+    account.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.length, 2);
+    const [opening] = store.listPositions(owner);
+    assert.equal(opening.status, 'opening');
+    assert.deepEqual(opening.attempt.orders.map(order => order.status), ['unknown', 'confirmed']);
+  } finally {
+    account.resolve();
+    fill.resolve();
+    await execution;
+  }
+  assert.equal((await execution).status, 'open');
+});
+
+test('reports a confirmed one-sided fill immediately without retrying or exceeding the hedge size', async () => {
+  const { service, review, calls } = setup({ fillSize: venue => venue === 'qfex' ? '0' : undefined });
+  const quote = await review();
+  const result = await service.execute(owner, quote.id);
+  assert.equal(result.status, 'needs_attention');
+  assert.deepEqual(result.sizes, [quote.legs[0].quantity, '0']);
+  const close = await service.quote(owner, { positionId: result.id, slippageBps: 25 });
+  assert.equal(close.legs.length, 1);
+  assert.equal((await service.execute(owner, close.id)).status, 'closed');
+  assert.deepEqual(calls.map(call => [call.venue, call.reduceOnly]), [
+    ['tradexyz', false], ['qfex', false], ['tradexyz', true],
+  ]);
 });
 
 test('uses only fresh full RISEx order book snapshots for the requested market', () => {

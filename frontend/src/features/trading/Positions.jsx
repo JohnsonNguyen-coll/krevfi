@@ -6,12 +6,12 @@ import { OrderQuote } from './OrderQuote.jsx';
 import { TradingAccess, useTrading } from './TradingSession.jsx';
 
 const statuses = {
-  opening: 'Opening · refresh status', closing: 'Closing · refresh status', open: 'Hedged',
+  opening: 'Opening · awaiting confirmation', closing: 'Closing · awaiting confirmation', open: 'Hedged',
   needs_attention: 'Needs attention · check both venues', closed: 'Closed', no_fill: 'No fill',
 };
 
 function PositionCard({ position, marketCatalog }) {
-  const { reload, request, config } = useTrading();
+  const { reload, request, config, applyPosition } = useTrading();
   const [quote, setQuote] = useState(null);
   const [cap, setCap] = useState('25');
   const [busy, setBusy] = useState(false);
@@ -30,7 +30,7 @@ function PositionCard({ position, marketCatalog }) {
         try {
           const updated = await request('refresh', { id: position.id });
           if (stopped) return;
-          await reload();
+          applyPosition(updated);
           if (updated.status !== 'opening' && updated.status !== 'closing') return;
         } catch {
           // Keep retrying while Positions is open. Manual refresh shows errors.
@@ -41,7 +41,7 @@ function PositionCard({ position, marketCatalog }) {
 
     timer = setTimeout(reconcile, Math.max(1_000, attemptTime + 12_000 - Date.now()));
     return () => { stopped = true; clearTimeout(timer); };
-  }, [pending, attemptTime, busy, position.id, request, reload]);
+  }, [pending, attemptTime, busy, position.id, request, applyPosition]);
 
   const net = position.sizes?.reduce((total, size) => total + Number(size), 0);
   const unsettled = position.attempt?.orders.some(order => order.status === 'unknown');
@@ -53,7 +53,7 @@ function PositionCard({ position, marketCatalog }) {
     try {
       const result = await request(route, data);
       if (route === 'quote') setQuote(result);
-      else await reload();
+      else applyPosition(result);
     } catch (failure) {
       setError(failure.message);
       if (route === 'execute') await reload().catch(() => {});
@@ -67,8 +67,8 @@ function PositionCard({ position, marketCatalog }) {
       const reported = position.attempt?.orders.find(order => order.venue === leg.venue && order.status === 'confirmed');
       return <div className="leg" key={leg.venue}>
         <strong>{venueName(leg.venue)} · {leg.side === 'buy' ? 'Long' : 'Short'}</strong>
-        <p className="notice">Last reconciled size {position.sizes?.[index] ?? '—'}</p>
-        {pending && reported?.size != null && <p className="notice">Reported fill {reported.size} {position.asset}</p>}
+        <p className="notice">Position size {position.sizes?.[index] ?? '—'}</p>
+        {reported?.size != null && <p className="notice">Confirmed fill {reported.size} {position.asset}</p>}
       </div>;
     })}</div>
     {pending && unsettled && <p className="notice">Waiting for both venues to confirm the order outcome.</p>}

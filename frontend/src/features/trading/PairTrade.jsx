@@ -9,7 +9,7 @@ import { TradingAccess, useTrading } from './TradingSession.jsx';
 
 export function PairTrade({ draft, update, marketCatalog }) {
   const { long, short, asset, size, spread } = draft;
-  const { account, config, authenticated, request, reload } = useTrading();
+  const { account, config, authenticated, request, reload, applyPosition } = useTrading();
   const [slippageBps, setSlippageBps] = useState('25');
   const [quote, setQuote] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -46,8 +46,7 @@ export function PairTrade({ draft, update, marketCatalog }) {
     setBusy(true);
     setError('');
     try {
-      await request('execute', { id: quote.id });
-      await reload();
+      applyPosition(await request('execute', { id: quote.id }));
       navigateApp('positions');
     } catch (failure) {
       setError(failure.message);

@@ -2,7 +2,7 @@ import WebSocket from 'ws';
 import { positiveLevels, validateBook } from './book.js';
 
 const warmDuration = 30_000;
-const waitForSnapshot = 1_500;
+const handshakeTimeout = 1_500;
 const maxSnapshotAge = 2_000;
 
 function contextBook(message, symbol) {
@@ -120,12 +120,12 @@ export function createOrderBookStreams() {
     const source = sources[venue];
     const key = keyFor(venue, contract);
     const existing = entries.get(key);
-    if (existing) return existing;
+    if (existing && (!existing.closed || latest(venue, contract))) return;
 
-    const socket = new WebSocket(source.url, { handshakeTimeout: waitForSnapshot, maxPayload: 512 * 1024 });
-    const entry = { latest: null, listeners: new Set() };
+    const socket = new WebSocket(source.url, { handshakeTimeout, maxPayload: 512 * 1024 });
+    const entry = { latest: null, closed: false };
     entries.set(key, entry);
-    const lifetime = setTimeout(() => socket.terminate(), source.snapshotOnly ? waitForSnapshot : warmDuration);
+    const lifetime = setTimeout(() => socket.terminate(), source.snapshotOnly ? handshakeTimeout : warmDuration);
     lifetime.unref();
 
     socket.on('open', () => socket.send(JSON.stringify(source.subscribe(contract))));
@@ -136,14 +136,17 @@ export function createOrderBookStreams() {
       const book = decodeOrderBook(venue, contract, message);
       if (!book || (entry.latest && book.time < entry.latest.time)) return;
       entry.latest = book;
-      for (const resolve of entry.listeners) resolve(book);
       if (source.snapshotOnly) socket.close();
     });
     socket.on('error', () => {});
     socket.on('close', () => {
       clearTimeout(lifetime);
-      entries.delete(key);
-      for (const resolve of entry.listeners) resolve();
+      entry.closed = true;
+      const discard = () => {
+        if (entries.get(key) === entry) entries.delete(key);
+      };
+      if (source.snapshotOnly && entry.latest) setTimeout(discard, maxSnapshotAge + 1).unref();
+      else discard();
     });
     return entry;
   }
@@ -151,22 +154,13 @@ export function createOrderBookStreams() {
   return {
     latest,
     warm(venue, contract) {
-      if (sources[venue] && !sources[venue].snapshotOnly) open(venue, contract);
+      if (sources[venue]) open(venue, contract);
     },
-    async read(venue, contract) {
+    read(venue, contract) {
       if (!sources[venue]) return;
-      const entry = open(venue, contract);
-      const book = latest(venue, contract);
-      if (book) return book;
-      return new Promise(resolve => {
-        function done(book) {
-          clearTimeout(timer);
-          entry.listeners.delete(done);
-          resolve(book);
-        }
-        const timer = setTimeout(done, waitForSnapshot);
-        entry.listeners.add(done);
-      });
+      open(venue, contract);
+      // Let the adapter request its REST snapshot immediately if streaming data isn't ready.
+      return latest(venue, contract);
     },
   };
 }

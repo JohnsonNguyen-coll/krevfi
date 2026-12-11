@@ -42,6 +42,10 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     if (position.status === 'opening' || position.status === 'closing' || !active(position)) throw new Error('Refresh the pair first.');
     for (const [index, { state }] of legs.entries()) {
       const size = sizeOf(state);
+      if (position.attempt?.orders.every(order => order.status === 'confirmed') &&
+          Date.now() - position.attempt.time < 12_000 && position.sizes && !size.eq(position.sizes[index])) {
+        throw new Error('Venue position data is catching up to the confirmed fills. Try again shortly.');
+      }
       const openingLeg = position.legs[index];
       if (state.openOrders || size.abs().gt(openingLeg.quantity) ||
         (openingLeg.side === 'buy' ? size.lt(0) : size.gt(0))) {
@@ -163,28 +167,23 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     const { asset, action, legs, positionId, expires } = pending.value;
     const position = positionId ? getPosition(owner, positionId) : { id, asset, legs, everOpen: false };
     const contextLegs = action === 'open' ? legs : position.legs;
-    const accounts = await Promise.all(contextLegs.map(async leg => {
+    const contexts = await Promise.all(contextLegs.map(async leg => {
       const { venue } = leg;
       const adapter = adapters[venue];
       const connection = store.getConnection(owner, venue);
       if (!connection || pending.accounts.get(venue) !== connection.account) {
         throw new Error('A venue account changed. Request a new quote.');
       }
-      const [state, account] = await Promise.all([
+      const contract = legs.find(candidate => candidate.venue === venue);
+      const [state, account, market] = await Promise.all([
         adapter.accountState(connection, leg),
         adapter.validate ? adapter.validate(connection) : connection.account,
+        contract && adapter.market(asset, () => orderBooks?.read(venue, contract)),
       ]);
       if (account !== connection.account) throw new Error('An order credential no longer belongs to the connected account.');
-      return { venue, adapter, connection, state };
+      return { venue, adapter, connection, state, market };
     }));
-    if (expires <= Date.now()) throw new Error('Quote expired while checking venue accounts.');
-    const contexts = await Promise.all(accounts.map(async entry => ({
-      ...entry, market: await entry.adapter.market(asset, () => {
-        const contract = legs.find(leg => leg.venue === entry.venue);
-        return contract && orderBooks?.read(entry.venue, contract);
-      }),
-    })));
-    if (expires <= Date.now()) throw new Error('Quote expired before the order book checks finished.');
+    if (expires <= Date.now()) throw new Error('Quote expired before the venue checks finished.');
     if (contexts.some(({ venue, connection }) => store.getConnection(owner, venue)?.account !== connection.account)) {
       throw new Error('A venue account changed. Request a new quote.');
     }
@@ -209,17 +208,37 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     position.status = action === 'open' ? 'opening' : 'closing';
     position.attempt = { time: Date.now(), action, orders: submissions };
     store.putPosition(owner, position);
-    const outcomes = await Promise.allSettled(legs.map((leg, index) => {
+    await Promise.all(legs.map(async (leg, index) => {
       const current = contexts.find(candidate => candidate.venue === leg.venue);
-      return current.adapter.submit(current.connection, leg, action === 'close', submissions[index].id, current.market);
+      let result;
+      try {
+        result = await current.adapter.submit(current.connection, leg, action === 'close', submissions[index].id, current.market);
+        const size = dec(result.size);
+        if (!size.isFinite() || size.lt(0) || size.gt(leg.quantity)) return;
+      } catch {
+        return;
+      }
+      position.attempt.orders[index] = { ...submissions[index], ...result, status: 'confirmed' };
+      if (action === 'open' && dec(result.size).gt(0)) position.everOpen = true;
+      store.putPosition(owner, position);
     }));
-    position.attempt.orders = outcomes.map((result, index) => result.status === 'fulfilled'
-      ? { ...submissions[index], ...result.value, status: 'confirmed' } : submissions[index]);
-    if (action === 'open' && outcomes.some(result => result.status === 'fulfilled' && dec(result.value.size).gt(0))) {
-      position.everOpen = true;
-    }
+
+    if (position.attempt.orders.some(order => order.status !== 'confirmed')) return reconcile(owner, position);
+
+    // Terminal IOC fills are authoritative for these orders, even while position feeds catch up.
+    const sizes = contexts.map(({ venue, state }) => {
+      const order = position.attempt.orders.find(candidate => candidate.venue === venue);
+      const leg = legs.find(candidate => candidate.venue === venue);
+      const before = sizeOf(state);
+      return order ? before.plus(dec(order.size).mul(leg.side === 'buy' ? 1 : -1)) : before;
+    });
+    position.sizes = sizes.map(size => size.toFixed());
+    const flat = sizes.every(size => size.isZero());
+    if (action === 'close') position.status = flat ? 'closed' : 'needs_attention';
+    else if (flat) position.status = 'no_fill';
+    else position.status = sizes[0].eq(sizes[1].negated()) ? 'open' : 'needs_attention';
     store.putPosition(owner, position);
-    return reconcile(owner, position);
+    return position;
   }
 
   return { quote, execute, refresh: (owner, id) => reconcile(owner, getPosition(owner, id)) };
