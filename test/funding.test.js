@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { compareFunding, day, estimatePlatformFee } from '../frontend/src/markets.js';
 import { normalizeHistory } from '../backend/funding.js';
 import { currentSources } from '../backend/fundingSources.js';
+import { fundingStreamSources, normalizeStreamRate } from '../backend/fundingStreamSources.js';
+import { mergeFundingRates } from '../frontend/src/features/funding/useFundingStream.js';
 import { decibelMarketAddress, decibelPriceEvent, decodeDecibelFunding } from '../backend/fundingDecibel.js';
 
 const hour = day / 24;
@@ -111,4 +113,36 @@ test('decodes the newest fresh Decibel event and keeps the signed funding rate',
   assert.equal(time, now - 3000);
   assert.equal(rates.get(decibelMarketAddress('ETH')).rate, 0);
   assert.equal(rates.has(decibelMarketAddress('BTC')), false);
+});
+
+test('stream adapters keep funding units consistent with their respective snapshot feeds', () => {
+  const lighterMarket = { marketId: 110 };
+  assert.deepEqual(normalizeStreamRate(fundingStreamSources.lighter, {
+    channel: 'market_stats:110', market_stats: { current_funding_rate: '0.0019', funding_rate: '0.0024' },
+  }, lighterMarket), { rate: 0.000019, periodMinutes: 60 });
+  assert.equal(normalizeStreamRate(fundingStreamSources.lighter, {
+    channel: 'market_stats:10', market_stats: { current_funding_rate: '0.0004' },
+  }, lighterMarket), undefined);
+  assert.deepEqual(normalizeStreamRate(fundingStreamSources.risex, {
+    type: 'update', channel: 'expected_funding_rate', data: [{ market_id: '36', estimated_rate: '0' }],
+  }, { marketId: 36, periodMinutes: 120 }), { rate: 0, periodMinutes: 120 });
+  const txflow = normalizeStreamRate(fundingStreamSources.txflow, {
+    channel: 'activeAssetCtx', data: { coin: '122', ctx: { funding: '0.00125', prevFundingTime: 0, nextFundingTime: 3_600_000 } },
+  }, { marketId: 122 });
+  assert.deepEqual(txflow, { rate: 0.0000125, periodMinutes: 60 });
+});
+
+test('prefers a fresh stream rate and falls back to snapshots for quiet or disconnected feeds', () => {
+  const checkedAt = 120_000;
+  const snapshot = { asset: 'NVDA', checkedAt, rates: [
+    { venue: 'tradexyz', rate: 0.003 }, { venue: 'ondo', rate: 0.002 }, { venue: 'decibel', rate: 0.01 },
+  ] };
+  const live = new Map([
+    ['tradexyz', { venue: 'tradexyz', rate: 0, receivedAt: 119_000 }],
+    ['ondo', { venue: 'ondo', rate: 0.008, receivedAt: 59_000 }],
+  ]);
+  assert.deepEqual(mergeFundingRates(snapshot, live, 'NVDA').rates, [
+    { venue: 'tradexyz', rate: 0, receivedAt: 119_000, live: true }, ...snapshot.rates.slice(1),
+  ]);
+  assert.equal(mergeFundingRates(snapshot, null, 'NVDA'), snapshot);
 });

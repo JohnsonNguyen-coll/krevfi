@@ -77,7 +77,7 @@ const listed = {
   async reya() { return (await reyaMarkets()).filter(row => row.status === 'TRADING' && row.symbol.endsWith('RUSDPERP'))
     .map(row => ({ id: row.symbol.slice(0, -8), symbol: row.symbol })); },
   async txflow() { return (await txflowMarkets()).filter(row => !row.delisted && row.quoteCurrency === 'USDC')
-    .map(row => ({ id: row.baseCurrency, symbol: row.name ?? row.baseCurrency })); },
+    .map(row => ({ id: row.baseCurrency, symbol: row.name ?? row.baseCurrency, marketId: row.index })); },
 };
 
 const validAsset = id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(id);
@@ -96,7 +96,7 @@ export const loadMarketCatalog = memoCatalog(async () => {
   return catalog;
 });
 
-async function match(venue, asset) {
+export async function match(venue, asset) {
   const matches = (await listed[venue]()).filter(row => row.id === asset.id);
   return matches.length === 1 ? matches[0] : undefined;
 }

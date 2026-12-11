@@ -1,5 +1,11 @@
 import WebSocket from 'ws';
 
+export function qfexFundingRate(data, symbol) {
+  if (data?.type !== 'funding' || data.symbol !== symbol) return NaN;
+  const rate = data.funding_rate;
+  return typeof rate === 'number' || (typeof rate === 'string' && rate.trim()) ? Number(rate) : NaN;
+}
+
 export function readQfexFunding(symbol) {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket('wss://mds.qfex.com', { handshakeTimeout: 5_000, maxPayload: 64 * 1024 });
@@ -16,11 +22,10 @@ export function readQfexFunding(symbol) {
       try { data = JSON.parse(message.toString()); }
       catch { return; }
 
-      if (data?.type !== 'funding' || data.symbol !== symbol) return;
-      const rate = data.funding_rate;
-      if ((typeof rate !== 'number' && (typeof rate !== 'string' || !rate.trim())) || !Number.isFinite(Number(rate))) return;
+      const rate = qfexFundingRate(data, symbol);
+      if (!Number.isFinite(rate)) return;
       clearTimeout(timer);
-      resolve(Number(rate));
+      resolve(rate);
       socket.close();
     });
     socket.on('error', reject);

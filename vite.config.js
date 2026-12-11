@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import { fundingResponse } from './backend/funding.js';
+import { registerFundingStream } from './backend/fundingStream.js';
 import { createTradingApi } from './backend/trading/api.js';
 
 export default defineConfig(({ mode }) => {
@@ -8,7 +9,8 @@ export default defineConfig(({ mode }) => {
   const config = { ...loadEnv(mode, envDir, ''), ...process.env };
   const tradingApi = createTradingApi(config, envDir);
   function register(server) {
-    server.middlewares.use((request, response, next) => fundingResponse(request, response, next, config));
+    const getLiveRate = registerFundingStream(server.httpServer);
+    server.middlewares.use((request, response, next) => fundingResponse(request, response, next, config, getLiveRate));
     server.middlewares.use(tradingApi);
   }
   return {

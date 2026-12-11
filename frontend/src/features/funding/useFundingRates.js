@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { day } from '../../markets.js';
+import { mergeFundingRates, useFundingStream } from './useFundingStream.js';
 
 export function rollingRange(days) {
   const end = Math.floor(Date.now() / 60_000) * 60_000;
@@ -8,6 +9,7 @@ export function rollingRange(days) {
 
 export function useFundingRates({ active, asset, current, days, start, end }) {
   const [snapshot, setSnapshot] = useState(null);
+  const stream = useFundingStream(active && current, asset);
   const key = JSON.stringify([asset, current, current ? null : days || [start, end]]);
 
   useEffect(() => {
@@ -58,5 +60,6 @@ export function useFundingRates({ active, asset, current, days, start, end }) {
     };
   }, [active, asset, current, days, start, end, key]);
 
-  return snapshot?.key === key ? snapshot : { data: null, error: '' };
+  const data = snapshot?.key === key ? snapshot.data : null;
+  return { data: current ? mergeFundingRates(data, stream, asset) : data, error: snapshot?.key === key ? snapshot.error : '' };
 }

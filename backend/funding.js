@@ -46,7 +46,7 @@ async function getSeries(venue, asset, start, end, managed) {
   }
 }
 
-async function readCurrentRates(market) {
+async function readCurrentRates(market, getLiveRate) {
   const now = Date.now();
   for (const [id, entry] of currentCache) if (entry.expires <= now) currentCache.delete(id);
   const cached = currentCache.get(market.id);
@@ -54,7 +54,7 @@ async function readCurrentRates(market) {
   const snapshot = (async () => {
     const feeds = Object.entries(currentSources);
     const values = await Promise.allSettled(feeds.map(async ([venue, load]) => {
-      const value = await load(market);
+      const value = getLiveRate?.(venue, market.id) ?? await load(market);
       if (!Number.isFinite(value?.rate) || !Number.isFinite(value?.periodMinutes) || value.periodMinutes <= 0) return null;
       return { venue, rate: value.rate, periodMinutes: value.periodMinutes };
     }));
@@ -69,7 +69,7 @@ async function readCurrentRates(market) {
   return snapshot;
 }
 
-export async function fundingResponse(request, response, next, config = {}) {
+export async function fundingResponse(request, response, next, config = {}, getLiveRate) {
   const url = new URL(request.url, 'http://localhost');
   if (!['/api/funding', '/api/funding/current', '/api/markets'].includes(url.pathname)) return next();
   const send = (status, body) => {
@@ -93,7 +93,7 @@ export async function fundingResponse(request, response, next, config = {}) {
   const market = assets.find(row => row.id === asset) ?? (await loadMarketCatalog().catch(() => undefined))?.get(asset);
   if (!market) return send(404, { error: 'This asset is unavailable in the current market listings.' });
   if (isCurrent) {
-    try { return send(200, await readCurrentRates(market)); }
+    try { return send(200, await readCurrentRates(market, getLiveRate)); }
     catch { return send(503, { error: 'Current funding feeds are unavailable.' }); }
   }
   const key = [asset, start, end].join(':');
