@@ -3,7 +3,7 @@ import { dec, prepareLeg, sameQuantity, validateBook, walk } from './book.js';
 
 const equities = ['NVDA', 'TSLA', 'AAPL', 'MSFT'];
 const mixed = [...equities, 'BTC', 'ETH', 'SOL'];
-export const tradeAssets = { qfex: equities, tradexyz: equities, arcus: mixed, risex: mixed, txflow: mixed };
+export const tradeAssets = { lighter: mixed, reya: mixed, decibel: mixed, bullet: mixed, ondo: equities, qfex: equities, tradexyz: equities, arcus: mixed, risex: mixed, txflow: mixed };
 export const active = position => !['closed', 'no_fill'].includes(position.status);
 const orderId = () => randomBytes(16).toString('hex');
 const sizeOf = state => {

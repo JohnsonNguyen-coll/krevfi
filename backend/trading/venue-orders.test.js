@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { createPublicKey, verify } from 'node:crypto';
+import { createHmac, createPublicKey, verify } from 'node:crypto';
+import { decibelAdapter, decibelOrderArguments } from './decibel.js';
+import { signBulletOrder } from './bullet.js';
+import { ondoAdapter } from './ondo.js';
+import { signReyaOrder } from './reya.js';
 import test from 'node:test';
 import { privateKeyToAccount } from 'viem/accounts';
 import { arcusLimitOrder } from './arcus.js';
@@ -51,4 +55,104 @@ test('TxFlow matches the published MessagePack and EIP-712 order signature vecto
     r: '0x4064848dd881985c52dacdc00f7046f1010f7f370e34620d36fcf3b2d1ecb3e0',
     s: '0x25c45ad67b9506ac653fc3658f47aa8b6002bfa86a31ae619b334d71aa8b4f6f', v: 27,
   });
+});
+
+test('Decibel encodes the IOC reduce-only order with integer chain units', () => {
+  const subaccount = '0x11';
+  const marketId = '0x22';
+  const id = '00000000000000000000000000000001';
+  const args = decibelOrderArguments(subaccount, {
+    marketId, limit: '123.45', quantity: '3.125', side: 'sell',
+  }, { pricePlaces: 6, sizePlaces: 3 }, true, id);
+  assert.deepEqual(args, [subaccount, marketId, 123450000n, 3125n, false, 2, true, id,
+    null, null, null, null, null, null, null]);
+});
+
+test('Ondo verifies trade-only scopes and signs IOC and lookup requests', async t => {
+  const connection = { keyId: 'ondoKeyId_example', apiSecret: 'ondoApiSecret_example1' };
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const { headers, method, body } = options;
+    const expected = createHmac('sha256', connection.apiSecret)
+      .update(headers['ONDO-TIMESTAMP'] + method + url.pathname + url.search + (body ?? ''))
+      .digest('hex');
+    assert.equal(headers['ONDO-KEY-ID'], connection.keyId);
+    assert.equal(headers['ONDO-SIGN'], expected);
+    let result;
+    switch (url.pathname) {
+      case '/v1/account':
+        result = { accountID: '123', accountState: 'open' };
+        break;
+      case '/v1/api_keys':
+        result = [{ keyId: connection.keyId, scopes: ['trade'] }];
+        break;
+      case '/v1/perps/orders':
+        sent.push(JSON.parse(body));
+        result = { orderId: 'order-123' };
+        break;
+      case '/v1/perps/orders/client:test-id':
+        result = { clientOrderId: 'test-id', orderId: 'order-123', market: 'NVDA-USD.P', filledSize: '0.25', status: 'canceled' };
+        break;
+      default:
+        assert.fail('Unexpected Ondo path ' + url.pathname);
+    }
+    return Response.json({ success: true, result });
+  });
+  const adapter = ondoAdapter();
+  assert.equal(await adapter.validate(connection), '123');
+  const result = await adapter.submit(connection, { side: 'sell', symbol: 'NVDA-USD.P', limit: '125', quantity: '1' }, true, 'test-id');
+  assert.deepEqual(sent, [{
+    side: 'sell', price: '125', size: '1', market: 'NVDA-USD.P', clientOrderId: 'test-id',
+    type: 'limit', timeInForce: 'IOC', reduceOnly: true,
+  }]);
+  assert.deepEqual(result, { size: '0.25', id: 'order-123' });
+});
+
+test('Reya uses a generated wallet signature with IOC and the specified client ID', async () => {
+  const key = '0x' + '11'.repeat(32);
+  const leg = { marketId: 82, symbol: 'NVDARUSDPERP', side: 'sell', quantity: '0.25', limit: '123.45' };
+  const result = await signReyaOrder({ agentKey: key, accountId: '100' }, leg, true, 123n, 456n, 1_796_970_000);
+  assert.equal(result.timeInForce, 'IOC');
+  assert.equal(result.reduceOnly, true);
+  assert.equal(result.clientOrderId, '123');
+  assert.equal(result.nonce, '456');
+  assert.equal(result.isBuy, false);
+  assert.match(result.signature, /^0x[0-9a-f]{130}$/i);
+});
+
+test('Bullet signs only the documented Borsh IOC call and includes the chain hash', () => {
+  const chain = Buffer.alloc(32, 0x77);
+  const body = signBulletOrder('11'.repeat(32), chain.toString('hex'), {
+    marketId: 21001, side: 'sell', limit: '124.45', quantity: '1.25',
+  }, true, 123n, 1_796_970_000_000);
+  const envelope = Buffer.from(body, 'base64');
+  const key = createPublicKey({
+    key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), envelope.subarray(65, 97)]),
+    format: 'der', type: 'spki',
+  });
+  const call = envelope.subarray(97);
+  assert.deepEqual([...call.subarray(0, 3)], [7, 0, 20]);
+  assert.equal(call.readUInt16LE(3), 21001);
+  assert.equal(call.readUInt32LE(5), 1);
+  assert.deepEqual([...call.subarray(41, 45)], [1, 3, 1, 1]);
+  assert.equal(call.readBigUInt64LE(45), 123n);
+  assert.ok(verify(null, Buffer.concat([envelope.subarray(0, 1), call, chain]), key, envelope.subarray(1, 65)));
+});
+
+test('Decibel requests server-authenticated market data and derives integer steps', async t => {
+  const market = '0x' + '1'.repeat(64);
+  const now = Date.now();
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer test-node-key');
+    if (url.pathname.endsWith('/markets')) return Response.json([{
+      asset_type: 'perp', market_name: 'NVDA/USD', market_addr: market,
+      mode: 'Open', px_decimals: 6, sz_decimals: 3, tick_size: 10_000, lot_size: 5, min_size: 10,
+    }]);
+    assert.equal(url.searchParams.get('market'), market);
+    return Response.json({ bids: [['124.40', '10']], asks: [['124.41', '10']], timestamp: now });
+  });
+  const book = await decibelAdapter('test-node-key').market('NVDA');
+  assert.equal(book.step.toFixed(), '0.005');
+  assert.equal(book.minimum.toFixed(), '0.01');
+  assert.equal(book.priceLimit(book.asks[0][0].plus('0.009'), 'buy').toFixed(), '124.41');
 });

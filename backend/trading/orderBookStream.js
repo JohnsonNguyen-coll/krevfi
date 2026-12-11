@@ -13,6 +13,46 @@ function contextBook(message, symbol) {
 }
 
 const sources = {
+  reya: {
+    url: 'wss://ws.reya.xyz/',
+    snapshotOnly: true,
+    subscribe: ({ symbol }) => ({ type: 'subscribe', channel: '/v2/market/' + symbol + '/depth' }),
+    read(message, { symbol }) {
+      const snapshot = message.contents;
+      if (message.type !== 'subscribed' || message.channel !== '/v2/market/' + symbol + '/depth'
+          || snapshot?.symbol !== symbol || snapshot.type !== 'SNAPSHOT') return;
+      const levels = side => side.map(row => [row.px, row.qty]);
+      return { time: Number(snapshot.updatedAt), bids: levels(snapshot.bids), asks: levels(snapshot.asks) };
+    },
+  },
+  ondo: {
+    url: 'wss://api.ondoperps.xyz/ws',
+    subscribe: ({ symbol }) => ({ op: 'subscribe', channel: 'depthBooksPerps', markets: [symbol] }),
+    read(message, { symbol }) {
+      if (message.type !== 'update' || message.channel !== 'depthBooksPerps' || !Array.isArray(message.data)) return;
+      const snapshot = message.data.find(row => row.market === symbol);
+      if (snapshot) return { time: Date.parse(snapshot.time), bids: snapshot.bids, asks: snapshot.asks };
+    },
+  },
+  bullet: {
+    url: 'wss://tradingapi.bullet.xyz/ws',
+    subscribe: ({ symbol }) => ({ method: 'SUBSCRIBE', params: [symbol + '@depth20'], id: 1 }),
+    read(message, { symbol }) {
+      if (message.e !== 'depthUpdate' || message.s !== symbol || message.mt !== 's') return;
+      return { time: Number(message.T) / 1_000, bids: message.b, asks: message.a };
+    },
+  },
+  lighter: {
+    url: 'wss://mainnet.zklighter.elliot.ai/stream',
+    snapshotOnly: true,
+    subscribe: ({ marketId }) => ({ type: 'subscribe', channel: 'order_book/' + marketId }),
+    read(message, { marketId }) {
+      if (message.type !== 'subscribed/order_book' || message.channel !== 'order_book:' + marketId) return;
+      const { last_updated_at, bids, asks } = message.order_book;
+      const levels = side => side.map(level => [level.price, level.size]);
+      return { time: Number(last_updated_at) / 1000, bids: levels(bids), asks: levels(asks) };
+    },
+  },
   tradexyz: {
     url: 'wss://api.hyperliquid.xyz/ws',
     subscribe: ({ symbol }) => ({ method: 'subscribe', subscription: { type: 'l2Book', coin: symbol, fast: true } }),

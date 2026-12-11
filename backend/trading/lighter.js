@@ -1,0 +1,145 @@
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { amount, requestJson } from '../fundingSources.js';
+import { dec, onStep, positiveLevels } from './book.js';
+
+const signerScript = fileURLToPath(new URL('./lighterSigner.py', import.meta.url));
+
+function invokeSigner(python, input) {
+  return new Promise((resolveSigner, reject) => {
+    const child = spawn(python, [signerScript], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    const timer = setTimeout(() => child.kill(), 8_000);
+    let output = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', chunk => {
+      output += chunk;
+      if (output.length > 20_000) child.kill();
+    });
+    child.stdin.on('error', () => {});
+    child.on('error', () => reject(new Error('The Lighter signer runtime is unavailable.')));
+    child.on('close', code => {
+      clearTimeout(timer);
+      try {
+        const data = JSON.parse(output);
+        if (code === 0 && typeof data.token === 'string') return resolveSigner(data);
+      } catch {}
+      reject(new Error('Lighter could not verify or sign with this API key.'));
+    });
+    child.stdin.end(JSON.stringify(input));
+  });
+}
+
+function minorUnits(value, places, maximum) {
+  const scaled = dec(value).mul(dec(10).pow(places));
+  if (!scaled.isInteger() || scaled.lte(0) || scaled.gt(maximum)) throw new Error('Invalid Lighter order size or price.');
+  return scaled.toNumber();
+}
+
+export function lighterAdapter(network, env, root) {
+  const host = network === 'testnet' ? 'https://api.testnet.lighter.xyz' : 'https://mainnet.zklighter.elliot.ai';
+  const virtualPython = resolve(root, process.platform === 'win32' ? 'work/lighter-python/Scripts/python.exe' : 'work/lighter-python/bin/python');
+  const python = env.KREVFI_LIGHTER_PYTHON?.trim() || (existsSync(virtualPython) ? virtualPython : 'python');
+  const get = (action, params, authorization) =>
+    requestJson(host, '/api/v1/' + action, params, authorization ? { headers: { Authorization: authorization } } : {});
+  const signer = (connection, action, order) => invokeSigner(python, {
+    host, action, order, accountIndex: Number(connection.accountIndex), keyIndex: Number(connection.keyIndex),
+    apiPrivateKey: connection.apiPrivateKey.replace(/^0x/i, ''),
+  });
+
+  async function readAccount(index) {
+    const payload = await get('account', { by: 'index', value: index });
+    const account = payload.accounts?.find(row => row.index === index);
+    if (payload.code !== 200 || !account || !Array.isArray(account.positions)) throw new Error('Lighter account is unavailable.');
+    return account;
+  }
+
+  async function validate(connection) {
+    const index = Number(connection.accountIndex);
+    const key = Number(connection.keyIndex);
+    if (!/^\d+$/.test(connection.accountIndex) || !Number.isSafeInteger(index) || index < 1 || index >= 2 ** 48
+        || !/^\d+$/.test(connection.keyIndex) || key < 4 || key > 254
+        || !/^(?:0x)?(?:[0-9a-f]{64}|[0-9a-f]{80})$/i.test(connection.apiPrivateKey)) {
+      throw new Error('Enter the Lighter account index and a separate trading API key.');
+    }
+    await Promise.all([signer(connection, 'validate'), readAccount(index)]);
+    return String(index);
+  }
+
+  async function market(asset, liveBook) {
+    const [payload, live] = await Promise.all([
+      get('orderBookDetails', {}), liveBook?.(),
+    ]);
+    const row = payload.order_book_details?.find(item => item.symbol === asset && item.market_type === 'perp'
+      && item.status === 'active' && item.multiplier === '1.000000000000000000' && !item.is_frozen);
+    if (!row || !Number.isInteger(row.market_id) || !Number.isInteger(row.size_decimals) || !Number.isInteger(row.price_decimals)) {
+      throw new Error('Lighter market is unavailable for pairing.');
+    }
+    let book = live;
+    if (!book) {
+      const time = Date.now();
+      const snapshot = await get('orderBookOrders', { market_id: row.market_id, limit: 100 });
+      if (snapshot.code !== 200) throw new Error('Lighter order book is unavailable.');
+      const levels = side => positiveLevels(snapshot[side].map(value => [value.price, value.remaining_base_amount]));
+      book = { time, bids: levels('bids'), asks: levels('asks') };
+    }
+    const tick = dec(10).pow(-row.price_decimals);
+    return {
+      symbol: asset, marketId: row.market_id, ...book, sizePlaces: row.size_decimals, pricePlaces: row.price_decimals,
+      step: dec(10).pow(-row.size_decimals), minimum: dec(row.min_base_amount), minimumNotional: row.min_quote_amount,
+      reduceOnly: Boolean(row.market_config?.force_reduce_only),
+      priceLimit: (cap, side) => side === 'buy' ? onStep(cap, tick) : cap.div(tick).ceil().mul(tick),
+    };
+  }
+
+  async function accountState(connection, contract) {
+    const account = await readAccount(Number(connection.accountIndex));
+    const position = account.positions.find(row => row.market_id === contract.marketId);
+    if (position && ![-1, 1].includes(position.sign) && !dec(position.position).isZero()) throw new Error('Lighter returned an invalid position.');
+    return {
+      size: position ? dec(position.position).abs().mul(position.sign).toFixed() : '0',
+      available: account.available_balance,
+      openOrders: Number(account.pending_order_count) > 0 || Number(position?.open_order_count ?? 0) > 0
+        || Number(position?.pending_order_count ?? 0) > 0 || Number(position?.position_tied_order_count ?? 0) > 0,
+      takerFee: null,
+    };
+  }
+
+  async function submit(connection, leg, reduceOnly, id, market) {
+    const accountIndex = Number(connection.accountIndex);
+    const { nonce } = await get('nextNonce', { account_index: accountIndex, api_key_index: Number(connection.keyIndex) });
+    const clientIndex = Number.parseInt(id.slice(0, 12), 16);
+    if (!Number.isSafeInteger(nonce) || nonce < 0 || !Number.isSafeInteger(clientIndex) || clientIndex === 0) {
+      throw new Error('Lighter did not return a usable order nonce.');
+    }
+    const signed = await signer(connection, 'sign', {
+      market: leg.marketId, id: clientIndex, sell: leg.side === 'sell', reduceOnly, nonce,
+      baseAmount: minorUnits(leg.quantity, market.sizePlaces, Number.MAX_SAFE_INTEGER),
+      price: minorUnits(leg.limit, market.pricePlaces, 2 ** 32 - 1),
+    });
+    if (!Number.isInteger(signed.txType) || typeof signed.txInfo !== 'string') throw new Error('Lighter signer returned no transaction.');
+    const body = new URLSearchParams();
+    body.set('tx_type', String(signed.txType));
+    body.set('tx_info', signed.txInfo);
+    const sent = await requestJson(host, '/api/v1/sendTx', {}, { method: 'POST', body });
+    if (sent.code !== 200 || typeof sent.tx_hash !== 'string') throw new Error('Lighter acknowledgement needs reconciliation.');
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const history = await get('accountInactiveOrders', { account_index: accountIndex, market_id: leg.marketId, limit: 20 }, signed.token);
+      const order = history.orders?.find(row => row.client_order_index === clientIndex && row.market_index === leg.marketId
+        && row.owner_account_index === accountIndex && row.time_in_force === 'immediate-or-cancel');
+      if (order && (order.status === 'filled' || order.status?.startsWith('canceled'))) {
+        const size = amount(order.filled_base_amount);
+        if (Number.isFinite(size) && size >= 0 && dec(order.filled_base_amount).lte(leg.quantity)) {
+          return { size: order.filled_base_amount, id: order.order_id };
+        }
+        break;
+      }
+      await new Promise(resolveDelay => setTimeout(resolveDelay, 350));
+    }
+    throw new Error('Lighter IOC fill needs reconciliation.');
+  }
+
+  return { validate, market, accountState, submit };
+}
