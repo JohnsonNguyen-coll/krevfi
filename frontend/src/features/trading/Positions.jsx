@@ -44,6 +44,7 @@ function PositionCard({ position, marketCatalog }) {
   }, [pending, attemptTime, busy, position.id, request, applyPosition]);
 
   const net = position.sizes?.reduce((total, size) => total + Number(size), 0);
+  const followUp = position.attempt?.orders.find(order => order.followUp);
   const unsettled = position.attempt?.orders.some(order => order.status === 'unknown');
 
   async function run(route, data) {
@@ -71,7 +72,12 @@ function PositionCard({ position, marketCatalog }) {
         {reported?.size != null && <p className="notice">Confirmed fill {reported.size} {position.asset}</p>}
       </div>;
     })}</div>
-    {pending && unsettled && <p className="notice">Waiting for both venues to confirm the order outcome.</p>}
+    {pending && unsettled && <p className="notice">Waiting for venue confirmation.</p>}
+    {followUp?.status === 'confirmed' && <p className="notice">
+      Wind Down follow-up on {venueName(followUp.venue)} filled {followUp.size} {position.asset}.
+    </p>}
+    {position.status === 'needs_attention' && position.attempt?.autoClose === 'skipped' &&
+      <p className="notice">Wind Down paused when the remaining close could no longer be verified at the approved limit.</p>}
     {position.status === 'needs_attention' && <>
       {Number.isFinite(net) && net !== 0 && <p className="notice negative">
         Net exposure {net > 0 ? 'long' : 'short'} {Math.abs(net).toLocaleString('en-US', { maximumFractionDigits: 12 })} {position.asset}.
@@ -86,7 +92,7 @@ function PositionCard({ position, marketCatalog }) {
       }}>
         <label className="form-field"><span>Max slippage, bps</span><input type="number" min="1" max="200" required
           value={cap} onChange={event => { setCap(event.target.value); setQuote(null); }} /></label>
-        <button className="button secondary compact" disabled={busy}>Review reduce-only close</button>
+        <button className="button secondary compact" disabled={busy}>Review Wind Down</button>
       </form>}
     </div>}
     {error && <p className="notice" role="alert">{error}</p>}

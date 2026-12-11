@@ -28,10 +28,10 @@ function setup({ failVenue, enabled = true, openingBook, orderBooks, beforeAccou
         return { size: sizes[venue], openOrders: false, available: '2000', takerFee: null };
       },
       submit: async (connection, leg, reduceOnly, id) => {
-        calls.push({ venue, reduceOnly, id });
+        calls.push({ venue, reduceOnly, id, limit: leg.limit, quantity: leg.quantity });
         if (!reduceOnly && venue === failVenue) throw new Error('order response timed out');
-        await beforeSubmit?.(venue);
-        const fill = dec(fillSize?.(venue, leg) ?? leg.quantity);
+        await beforeSubmit?.(venue, reduceOnly);
+        const fill = dec(fillSize?.(venue, leg, reduceOnly) ?? leg.quantity);
         const change = leg.side === 'buy' ? fill : fill.negated();
         sizes[venue] = sizes[venue].plus(change);
         return { size: change.abs().toFixed(), id };
@@ -199,6 +199,72 @@ test('reports a confirmed one-sided fill immediately without retrying or exceedi
   assert.deepEqual(calls.map(call => [call.venue, call.reduceOnly]), [
     ['tradexyz', false], ['qfex', false], ['tradexyz', true],
   ]);
+});
+
+async function windDown(service, review) {
+  const entry = await review();
+  const open = await service.execute(owner, entry.id);
+  const closeQuote = await service.quote(owner, { positionId: open.id, slippageBps: 25 });
+  return { closeQuote, position: await service.execute(owner, closeQuote.id) };
+}
+
+test('Wind Down closes only the confirmed remainder at the original price limit', async () => {
+  let shortCloses = 0;
+  const { service, review, calls, store } = setup({
+    fillSize: (venue, leg, closing) => {
+      if (closing && venue === 'qfex' && ++shortCloses === 1) return '1';
+    },
+  });
+  const { closeQuote, position } = await windDown(service, review);
+  const original = closeQuote.legs.find(leg => leg.venue === 'qfex');
+  const retry = calls.at(-1);
+  assert.equal(position.status, 'closed');
+  assert.equal(calls.length, 5);
+  assert.equal(retry.venue, 'qfex');
+  assert.equal(retry.reduceOnly, true);
+  assert.equal(retry.limit, original.limit);
+  assert.equal(retry.quantity, dec(original.quantity).minus(1).toFixed());
+  assert.notEqual(retry.id, calls.at(-2).id);
+  assert.equal(store.getPosition(owner, position.id).attempt.orders.at(-1).followUp, true);
+});
+
+test('Wind Down preserves the original limit when the remaining book moves beyond it', async () => {
+  let repriced = false;
+  const { service, review, calls } = setup({
+    openingBook: venue => repriced && venue === 'qfex' ? { asks: positiveLevels([['102', '10']]) } : undefined,
+    fillSize: (venue, leg, closing) => {
+      if (closing && venue === 'qfex') {
+        repriced = true;
+        return '0';
+      }
+    },
+  });
+  const { position } = await windDown(service, review);
+  assert.equal(position.status, 'needs_attention');
+  assert.equal(position.attempt.autoClose, 'skipped');
+  assert.equal(calls.length, 4);
+});
+
+test('Wind Down does not resubmit an uncertain close', async () => {
+  const { service, review, calls } = setup({
+    beforeSubmit: (venue, closing) => {
+      if (closing && venue === 'qfex') throw new Error('close response timed out');
+    },
+  });
+  const { position } = await windDown(service, review);
+  assert.equal(position.status, 'closing');
+  assert.equal(position.attempt.orders.find(order => order.venue === 'qfex').status, 'unknown');
+  assert.equal(calls.length, 4);
+});
+
+test('Wind Down stops after one follow-up if the remainder still does not fill', async () => {
+  const { service, review, calls } = setup({
+    fillSize: (venue, leg, closing) => closing && venue === 'qfex' ? '0' : undefined,
+  });
+  const { position } = await windDown(service, review);
+  assert.equal(position.status, 'needs_attention');
+  assert.equal(position.attempt.orders.at(-1).followUp, true);
+  assert.equal(calls.length, 5);
 });
 
 test('uses only fresh full RISEx order book snapshots for the requested market', () => {

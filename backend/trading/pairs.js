@@ -6,6 +6,7 @@ const mixed = [...equities, 'BTC', 'ETH', 'SOL'];
 export const tradeAssets = { lighter: mixed, reya: mixed, decibel: mixed, bullet: mixed, ondo: equities, qfex: equities, tradexyz: equities, arcus: mixed, risex: mixed, txflow: mixed };
 export const active = position => !['closed', 'no_fill'].includes(position.status);
 const orderId = () => randomBytes(16).toString('hex');
+const closeFollowUpWindow = 15_000;
 const sizeOf = state => {
   const size = dec(state.size);
   if (!size.isFinite()) throw new Error('Invalid venue position size.');
@@ -155,6 +156,70 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     return position;
   }
 
+  function checkExecutionBook(leg, market, maxAge) {
+    if (market.symbol !== leg.symbol || market.marketId !== leg.marketId) throw new Error('A venue market changed. Request a new quote.');
+    const latest = orderBooks?.latest?.(leg.venue, leg);
+    const book = latest && latest.time > market.time ? latest : market;
+    validateBook(book, Date.now(), maxAge);
+    walk(leg.side === 'buy' ? book.asks : book.bids, leg.quantity, leg.side, dec(leg.limit));
+  }
+
+  async function submitLeg(current, leg, reduceOnly, submission) {
+    try {
+      const result = await current.adapter.submit(current.connection, leg, reduceOnly, submission.id, current.market);
+      const size = dec(result.size);
+      if (size.isFinite() && size.gte(0) && size.lte(leg.quantity)) {
+        return { ...submission, ...result, clientId: submission.id, size: size.toFixed(), status: 'confirmed' };
+      }
+    } catch {}
+    return submission;
+  }
+
+  async function finishRemainingClose(owner, position, context, originalLeg, size) {
+    const deadline = position.attempt.time + closeFollowUpWindow;
+    const leg = { ...originalLeg, quantity: size.abs().toFixed() };
+    const { adapter, connection, venue } = context;
+    let market;
+    try {
+      if (Date.now() >= deadline) throw new Error('Close follow-up window expired.');
+      const [book, state] = await Promise.all([
+        adapter.market(position.asset, () => orderBooks?.read(venue, leg)),
+        adapter.accountState(connection, leg),
+      ]);
+      market = book;
+      if (state.openOrders || !sizeOf(state).eq(size) ||
+          !dec(leg.quantity).div(market.step).isInteger() ||
+          !market.priceLimit(dec(leg.limit), leg.side).eq(leg.limit)) {
+        throw new Error('Venue position or market constraints changed.');
+      }
+      checkExecutionBook(leg, market, 5_000);
+    } catch {
+      position.attempt.autoClose = 'skipped';
+      return size;
+    }
+    if (Date.now() >= deadline) {
+      position.attempt.autoClose = 'skipped';
+      return size;
+    }
+
+    const submission = { id: orderId(), venue, status: 'unknown', followUp: true };
+    position.attempt.time = Date.now();
+    position.attempt.orders.push(submission);
+    await store.putPosition(owner, position);
+
+    try {
+      if (Date.now() >= deadline) throw new Error('Close follow-up window expired.');
+      checkExecutionBook(leg, market, 5_000);
+    } catch {
+      position.attempt.orders.pop();
+      position.attempt.autoClose = 'skipped';
+      return size;
+    }
+    const result = await submitLeg({ adapter, connection, market }, leg, true, submission);
+    position.attempt.orders[position.attempt.orders.length - 1] = result;
+    return result.status === 'confirmed' ? size.plus(dec(result.size).mul(leg.side === 'buy' ? 1 : -1)) : size;
+  }
+
   async function execute(owner, id) {
     if (!ordersEnabled) throw new Error('Order submission is disabled on this server.');
     const pending = typeof id === 'string' && await store.consumeQuote(owner, id);
@@ -194,11 +259,7 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     }
     for (const leg of legs) {
       const { market } = contexts.find(candidate => candidate.venue === leg.venue);
-      if (market.symbol !== leg.symbol || market.marketId !== leg.marketId) throw new Error('A venue market changed. Request a new quote.');
-      const latest = orderBooks?.latest?.(leg.venue, leg);
-      const book = latest && latest.time > market.time ? latest : market;
-      validateBook(book, Date.now(), action === 'open' ? 5_000 : undefined);
-      walk(leg.side === 'buy' ? book.asks : book.bids, leg.quantity, leg.side, dec(leg.limit));
+      checkExecutionBook(leg, market, action === 'open' ? 5_000 : undefined);
     }
     const submissions = legs.map(leg => ({ venue: leg.venue, id: orderId(), status: 'unknown' }));
     position.status = action === 'open' ? 'opening' : 'closing';
@@ -206,15 +267,9 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     await store.putPosition(owner, position);
     const results = await Promise.allSettled(legs.map(async (leg, index) => {
       const current = contexts.find(candidate => candidate.venue === leg.venue);
-      let result;
-      try {
-        result = await current.adapter.submit(current.connection, leg, action === 'close', submissions[index].id, current.market);
-        const size = dec(result.size);
-        if (!size.isFinite() || size.lt(0) || size.gt(leg.quantity)) return;
-      } catch {
-        return;
-      }
-      position.attempt.orders[index] = { ...submissions[index], ...result, status: 'confirmed' };
+      const result = await submitLeg(current, leg, action === 'close', submissions[index]);
+      if (result.status !== 'confirmed') return;
+      position.attempt.orders[index] = result;
       if (action === 'open' && dec(result.size).gt(0)) position.everOpen = true;
       await store.putPosition(owner, position);
     }));
@@ -222,7 +277,6 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     if (writeFailure) throw writeFailure.reason;
 
     if (position.attempt.orders.some(order => order.status !== 'confirmed')) return reconcile(owner, position);
-
     // Terminal IOC fills are authoritative for these orders, even while position feeds catch up.
     const sizes = contexts.map(({ venue, state }) => {
       const order = position.attempt.orders.find(candidate => candidate.venue === venue);
@@ -231,8 +285,18 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       return order ? before.plus(dec(order.size).mul(leg.side === 'buy' ? 1 : -1)) : before;
     });
     position.sizes = sizes.map(size => size.toFixed());
+    if (action === 'close' && legs.length === 2 && sizes.filter(size => size.isZero()).length === 1) {
+      const index = sizes.findIndex(size => !size.isZero());
+      const context = contexts[index];
+      const leg = legs.find(candidate => candidate.venue === context.venue);
+      sizes[index] = await finishRemainingClose(owner, position, context, leg, sizes[index]);
+      position.sizes[index] = sizes[index].toFixed();
+    }
     const flat = sizes.every(size => size.isZero());
-    if (action === 'close') position.status = flat ? 'closed' : 'needs_attention';
+    if (action === 'close') {
+      const pending = position.attempt.orders.some(order => order.status === 'unknown');
+      position.status = pending ? 'closing' : flat ? 'closed' : 'needs_attention';
+    }
     else if (flat) position.status = 'no_fill';
     else position.status = sizes[0].eq(sizes[1].negated()) ? 'open' : 'needs_attention';
     await store.putPosition(owner, position);

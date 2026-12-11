@@ -8,7 +8,7 @@ export function OrderQuote({ quote, busy, enabled, network, confirm }) {
     return () => window.clearInterval(id);
   }, []);
   const remaining = Math.max(0, Math.ceil((quote.expires - now) / 1000));
-  const action = quote.action === 'open' ? 'Open pair' : 'Close pair';
+  const action = quote.action === 'open' ? 'Open pair' : 'Wind Down';
   return <div className="order-quote">
     <div className="toolbar"><strong>{action} · {quote.asset}</strong><span>{remaining ? remaining + 's to confirm' : 'Quote expired'}</span></div>
     <div className="pair-grid">{quote.legs.map(leg => <div className="leg" key={leg.venue}>
@@ -26,7 +26,9 @@ export function OrderQuote({ quote, busy, enabled, network, confirm }) {
       <span>At both price limits <strong>{money(quote.entrySpread.worst)}</strong></span>
       <span>Positive is a cost. Excludes fees.</span>
     </div>}
-    <p className="notice">Each venue can fill independently. If one leg fills less, the pair can have directional exposure.</p>
+    {quote.action === 'close' && quote.legs.length === 2
+      ? <p className="notice">If only one leg closes, Wind Down can try the remaining size once at the same limit price.</p>
+      : <p className="notice">Each venue can fill independently. Any remaining position stays open.</p>}
     <button className="button" disabled={busy || !enabled || !remaining} onClick={confirm}>
       {busy ? 'Submitting…' : action + (network === 'mainnet' ? ' on mainnet' : ' on testnet')}
     </button>
