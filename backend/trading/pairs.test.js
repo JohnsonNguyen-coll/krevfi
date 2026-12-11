@@ -45,7 +45,7 @@ function setup({ failVenue, enabled = true, openingBook, orderBooks, beforeAccou
     store.putPosition(owner, position);
     return service.refresh(owner, position.id);
   }
-  return { store, service, review, calls, refreshAfterVenueLag };
+  return { store, service, review, calls, refreshAfterVenueLag, newService: () => pairService(store, adapters, enabled, orderBooks) };
 }
 
 test('opens equal units and closes both legs with reduce-only orders', async () => {
@@ -66,6 +66,17 @@ test('opens equal units and closes both legs with reduce-only orders', async () 
   assert.ok(calls.slice(2).every(call => call.reduceOnly));
   assert.equal(close.status, 'closed');
   assert.equal((await refreshAfterVenueLag(close)).status, 'closed');
+});
+
+test('consumes a persisted quote once across independent pair services', async () => {
+  const { service, newService, review, calls } = setup();
+  const quote = await review();
+  const attempts = await Promise.allSettled([
+    service.execute(owner, quote.id), newService().execute(owner, quote.id),
+  ]);
+  assert.equal(attempts.filter(attempt => attempt.status === 'fulfilled').length, 1);
+  assert.match(attempts.find(attempt => attempt.status === 'rejected').reason.message, /Quote expired/);
+  assert.equal(calls.length, 2);
 });
 
 test('preserves single-leg exposure on an unknown order and quotes a close for the observed leg', async () => {

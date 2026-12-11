@@ -13,12 +13,10 @@ const sizeOf = state => {
 };
 
 export function pairService(store, adapters, ordersEnabled, orderBooks) {
-  const quotes = new Map();
-
   async function context(owner, asset, sideByVenue) {
     return Promise.all(sideByVenue.map(async leg => {
       const adapter = adapters[leg.venue];
-      const connection = store.getConnection(owner, leg.venue);
+      const connection = await store.getConnection(owner, leg.venue);
       if (!connection) throw new Error('Connect both venue accounts first.');
       const market = await adapter.market(asset);
       const state = await adapter.accountState(connection, market);
@@ -26,8 +24,8 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     }));
   }
 
-  function checkOpen(legs, asset, owner) {
-    if (store.listPositions(owner).some(row => active(row) && row.asset === asset)) {
+  async function checkOpen(legs, asset, owner) {
+    if ((await store.listActivePositions(owner)).some(row => row.asset === asset)) {
       throw new Error('This asset already has an active pair or an order awaiting reconciliation.');
     }
     for (const { state, market } of legs) {
@@ -74,8 +72,8 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     }
   }
 
-  function getPosition(owner, id) {
-    const position = store.listPositions(owner).find(item => item.id === id);
+  async function getPosition(owner, id) {
+    const position = await store.getPosition(owner, id);
     if (!position) throw new Error('Pair not found.');
     return position;
   }
@@ -84,7 +82,7 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     const action = input.positionId ? 'close' : 'open';
     const cap = input.slippageBps;
     if (!Number.isInteger(cap) || cap < 1 || cap > 200) throw new Error('Choose a slippage limit of 1 to 200 bps.');
-    const position = action === 'close' ? getPosition(owner, input.positionId) : null;
+    const position = action === 'close' ? await getPosition(owner, input.positionId) : null;
     const asset = position?.asset ?? input.asset;
     const sideByVenue = position ? position.legs.map(leg => ({
       venue: leg.venue, side: leg.side === 'buy' ? 'sell' : 'buy',
@@ -99,7 +97,7 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       const target = Number(input.notional);
       if (!Number.isFinite(target) || target <= 0 || target > 100_000) throw new Error('Enter a valid target notional.');
       legs.forEach(leg => validateBook(leg.market));
-      checkOpen(legs, asset, owner);
+      await checkOpen(legs, asset, owner);
       const quantity = sameQuantity(target, legs[0].market, legs[1].market);
       planned = legs.map(leg => quoteLeg(leg, quantity, cap));
       checkBuyingPower(legs, planned);
@@ -112,7 +110,6 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       if (!planned.length) throw new Error('The venue accounts are flat. Refresh the pair to reconcile it.');
     }
     const now = Date.now();
-    for (const [id, pending] of quotes) if (pending.value.expires <= now || pending.owner === owner) quotes.delete(id);
     const value = {
       id: randomUUID(), asset, action, positionId: position?.id,
       legs: planned, slippageBps: cap, expires: now + 25_000,
@@ -124,9 +121,8 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
         worst: dec(buy.limit).minus(sell.limit).mul(buy.quantity).toFixed(),
       };
     }
-    if (quotes.size >= 1000) throw new Error('Quote service is busy.');
-    quotes.set(value.id, { owner, value, accounts: new Map(legs.map(leg => [leg.venue, leg.connection.account])) });
     for (const leg of planned) orderBooks?.warm(leg.venue, leg);
+    await store.putQuote(owner, { value, accounts: Object.fromEntries(legs.map(leg => [leg.venue, leg.connection.account])) });
     return value;
   }
 
@@ -136,8 +132,8 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       if (position.attempt && Date.now() - position.attempt.time < 12_000) {
         return position;
       }
-      const states = await Promise.all(position.legs.map(leg => adapters[leg.venue]
-        .accountState(store.getConnection(owner, leg.venue), { symbol: leg.symbol, marketId: leg.marketId })));
+      const states = await Promise.all(position.legs.map(async leg => adapters[leg.venue]
+        .accountState(await store.getConnection(owner, leg.venue), { symbol: leg.symbol, marketId: leg.marketId })));
       const sizes = states.map(sizeOf);
       const matched = sizes[0].gt(0) && sizes[0].eq(sizes[1].negated()) &&
         sizes[0].lte(position.legs[0].quantity);
@@ -155,23 +151,22 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     } catch {
       position.status = 'needs_attention';
     }
-    store.putPosition(owner, position);
+    await store.putPosition(owner, position);
     return position;
   }
 
   async function execute(owner, id) {
     if (!ordersEnabled) throw new Error('Order submission is disabled on this server.');
-    const pending = quotes.get(id);
-    if (pending?.owner !== owner || pending.value.expires <= Date.now()) throw new Error('Quote expired. Request a new quote.');
-    quotes.delete(id);
+    const pending = typeof id === 'string' && await store.consumeQuote(owner, id);
+    if (!pending) throw new Error('Quote expired. Request a new quote.');
     const { asset, action, legs, positionId, expires } = pending.value;
-    const position = positionId ? getPosition(owner, positionId) : { id, asset, legs, everOpen: false };
+    const position = positionId ? await getPosition(owner, positionId) : { id, asset, legs, everOpen: false };
     const contextLegs = action === 'open' ? legs : position.legs;
     const contexts = await Promise.all(contextLegs.map(async leg => {
       const { venue } = leg;
       const adapter = adapters[venue];
-      const connection = store.getConnection(owner, venue);
-      if (!connection || pending.accounts.get(venue) !== connection.account) {
+      const connection = await store.getConnection(owner, venue);
+      if (!connection || pending.accounts[venue] !== connection.account) {
         throw new Error('A venue account changed. Request a new quote.');
       }
       const contract = legs.find(candidate => candidate.venue === venue);
@@ -184,11 +179,12 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       return { venue, adapter, connection, state, market };
     }));
     if (expires <= Date.now()) throw new Error('Quote expired before the venue checks finished.');
-    if (contexts.some(({ venue, connection }) => store.getConnection(owner, venue)?.account !== connection.account)) {
+    const connected = await Promise.all(contexts.map(({ venue }) => store.getConnection(owner, venue)));
+    if (contexts.some(({ connection }, index) => connected[index]?.account !== connection.account)) {
       throw new Error('A venue account changed. Request a new quote.');
     }
     if (action === 'open') {
-      checkOpen(contexts, asset, owner);
+      await checkOpen(contexts, asset, owner);
       checkBuyingPower(contexts, legs);
     } else {
       checkClose(position, contexts);
@@ -207,8 +203,8 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     const submissions = legs.map(leg => ({ venue: leg.venue, id: orderId(), status: 'unknown' }));
     position.status = action === 'open' ? 'opening' : 'closing';
     position.attempt = { time: Date.now(), action, orders: submissions };
-    store.putPosition(owner, position);
-    await Promise.all(legs.map(async (leg, index) => {
+    await store.putPosition(owner, position);
+    const results = await Promise.allSettled(legs.map(async (leg, index) => {
       const current = contexts.find(candidate => candidate.venue === leg.venue);
       let result;
       try {
@@ -220,8 +216,10 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       }
       position.attempt.orders[index] = { ...submissions[index], ...result, status: 'confirmed' };
       if (action === 'open' && dec(result.size).gt(0)) position.everOpen = true;
-      store.putPosition(owner, position);
+      await store.putPosition(owner, position);
     }));
+    const writeFailure = results.find(result => result.status === 'rejected');
+    if (writeFailure) throw writeFailure.reason;
 
     if (position.attempt.orders.some(order => order.status !== 'confirmed')) return reconcile(owner, position);
 
@@ -237,9 +235,9 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     if (action === 'close') position.status = flat ? 'closed' : 'needs_attention';
     else if (flat) position.status = 'no_fill';
     else position.status = sizes[0].eq(sizes[1].negated()) ? 'open' : 'needs_attention';
-    store.putPosition(owner, position);
+    await store.putPosition(owner, position);
     return position;
   }
 
-  return { quote, execute, refresh: (owner, id) => reconcile(owner, getPosition(owner, id)) };
+  return { quote, execute, refresh: async (owner, id) => reconcile(owner, await getPosition(owner, id)) };
 }

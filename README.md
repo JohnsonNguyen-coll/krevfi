@@ -13,9 +13,19 @@ npm test
 npm run build
 ```
 
-Open the Vite URL for the landing page or append `/app` for Funding Radar. The included Vite middleware provides the read-only funding API locally. Use `npm run preview` to preview the production build with the same middleware.
+Open the Vite URL for the landing page or append `/app` for Funding Radar. The included Vite middleware provides the read-only funding API locally. Use `npm run preview` to inspect the production build locally.
 
 Set `VITE_PRIVY_APP_ID` in `.env` to enable sign-in. Add the browser origin in the Privy dashboard. The app ID is public. Keep any Privy app secret and exchange credentials outside frontend environment variables.
+
+## Deploy with Supabase
+
+1. Apply [the trading schema](supabase/migrations/001_trading.sql) to your Supabase project before starting the backend.
+2. In Supabase Dashboard → Connect, copy a Direct connection URL or a Session pooler URL. Set it as `KREVFI_DATABASE_URL` in the production environment or `.env.production.local`. Provide `KREVFI_DATABASE_CA_FILE` if the PostgreSQL endpoint requires the project's CA certificate for TLS verification.
+3. Preserve the existing Privy app ID and `KREVFI_CREDENTIAL_KEY`. For a fresh install, generate the credential key as shown below. For existing SQLite data, stop the old trading backend and run `npm run db:import -- path/to/trading.sqlite` once against the empty Supabase schema. This imports ciphertext, positions and pending Reya signers in one transaction. Request fresh quotes after the switch.
+4. Run `npm ci`, `npm run build`, then `npm start` on the backend host. Set `PORT` if your host requires a specific port. Forward HTTPS and WebSocket upgrades through the reverse proxy. `GET /healthz` checks database connectivity.
+5. Verify connections and positions before routing trading traffic to the new backend. Use the same Privy app, database, network and encryption key on each replica.
+
+Production uses a shared Postgres pool, single-use quotes and per-user session advisory locks. Use a persistent Node process and session-mode database connections for order execution. The build compresses static resources and the production server caches fingerprinted assets. SQLite remains available with `npm run dev` when no database URL is configured.
 
 ## Current coverage
 
@@ -41,4 +51,4 @@ In Create Bot, each user connects a Decibel subaccount and a dedicated API walle
 
 Use the values in `.env.example` as a starting point for `.env`. Configure `VITE_PRIVY_APP_ID` and set a server-only `KREVFI_CREDENTIAL_KEY` to the output of `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. The local SQLite store under `work/` encrypts account credentials with this key. Keep the key across restarts and run one server process for this database.
 
-Mainnet is the default endpoint for quotes and account connections. Live order submission remains disabled until a trading account and specific order are authorized. A real account connection requires the Privy app ID and an authorized venue account. `KREVFI_ENABLE_ORDERS=true` with `KREVFI_TRADE_NETWORK=testnet` enables test-network submission. Market quotes and venue states can change independently. Refresh both legs from Positions after submission, especially if the request outcome is unknown.
+Mainnet is the default endpoint for quotes and account connections. Set `KREVFI_ENABLE_ORDERS=true` to enable order submission on the selected network. A real account connection requires the Privy app ID and an authorized venue account. Set `KREVFI_TRADE_NETWORK=testnet` when using test-network accounts. Market quotes and venue states can change independently. Refresh both legs from Positions after submission, especially if the request outcome is unknown.

@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { pairService, active, tradeAssets } from './pairs.js';
+import { pairService, tradeAssets } from './pairs.js';
 import { qfexAdapter } from './qfex.js';
 import { lighterAdapter } from './lighter.js';
 import { decibelAdapter } from './decibel.js';
@@ -12,6 +12,7 @@ import { arcusAdapter } from './arcus.js';
 import { riseAdapter } from './risex.js';
 import { txFlowAdapter } from './txflow.js';
 import { tradingStore } from './store.js';
+import { postgresTradingStore, tradingPool } from './postgresStore.js';
 import { tradeXyzAdapter } from './tradexyz.js';
 import { createOrderBookStreams } from './orderBookStream.js';
 
@@ -28,7 +29,7 @@ async function readJson(request) {
   return data;
 }
 
-export function createTradingApi(env, root) {
+export function createTradingApi(env, root, { production = false, pool } = {}) {
   const appId = env.VITE_PRIVY_APP_ID?.trim();
   const key = Buffer.from(env.KREVFI_CREDENTIAL_KEY ?? '', 'base64');
   const network = env.KREVFI_TRADE_NETWORK === 'testnet' ? 'testnet' : 'mainnet';
@@ -44,9 +45,15 @@ export function createTradingApi(env, root) {
   const allowed = Object.keys(adapters);
   const orderBooks = network === 'mainnet' ? createOrderBookStreams() : undefined;
   const keys = appId && createRemoteJWKSet(new URL('https://api.privy.io/v1/apps/' + encodeURIComponent(appId) + '/jwks.json'));
-  const configured = key.length === 32 && Boolean(keys);
-  const pending = new Set();
-  let store, pairs, reyaSetup;
+  const connectionUrl = env.KREVFI_DATABASE_URL?.trim();
+  const configured = key.length === 32 && Boolean(keys) && (!production || Boolean(connectionUrl));
+  let storage;
+  function getStore() {
+    storage ??= connectionUrl
+      ? postgresTradingStore(pool ?? tradingPool({ ...env, KREVFI_DATABASE_URL: connectionUrl }), key, network)
+      : tradingStore(resolve(root, env.KREVFI_TRADING_DB || 'work/trading.sqlite'), key, network);
+    return storage;
+  }
 
   return async function tradingApi(request, response, next) {
     const path = new URL(request.url, 'http://localhost').pathname;
@@ -71,63 +78,69 @@ export function createTradingApi(env, root) {
     } catch {
       return send(401, { error: 'Please sign in again.' });
     }
-    const mutate = request.method === 'POST';
-    if (mutate && pending.has(owner)) return send(409, { error: 'A trading request is already in progress.' });
-    if (mutate) pending.add(owner);
     try {
-      store ??= tradingStore(resolve(root, env.KREVFI_TRADING_DB || 'work/trading.sqlite'), key, network);
-      pairs ??= pairService(store, adapters, enabled, orderBooks);
+      const storage = getStore();
       if (request.method === 'GET' && path === '/api/trading/account') {
-        return send(200, { connections: store.listConnections(owner), positions: store.listPositions(owner) });
+        const [connections, positions] = await Promise.all([storage.listConnections(owner), storage.listPositions(owner)]);
+        return send(200, { connections, positions });
       }
-      if (!mutate) return send(404, { error: 'Unknown trading endpoint.' });
+      if (request.method !== 'POST') return send(404, { error: 'Unknown trading endpoint.' });
       if (!String(request.headers['content-type']).startsWith('application/json')) return send(415, { error: 'Use JSON.' });
       const input = await readJson(request);
-      if (path.startsWith('/api/trading/reya-')) {
+      if (path === '/api/trading/reya-accounts') {
         if (!adapters.reya) return send(400, { error: 'Reya trading is available on mainnet.' });
-        reyaSetup ??= createReyaSetup(store);
-        if (path === '/api/trading/reya-accounts') return send(200, { accounts: await reyaSetup.list(input.ownerWallet) });
-        if (path === '/api/trading/reya-signer') return send(200, await reyaSetup.prepare(owner, input));
-        if (path === '/api/trading/reya-authorize') return send(200, await reyaSetup.authorize(owner, input.signature));
-        if (path === '/api/trading/reya-status') return send(200, await reyaSetup.finish(owner));
+        return send(200, { accounts: await createReyaSetup(storage).list(input.ownerWallet) });
       }
-      if (path === '/api/trading/connect' || path === '/api/trading/disconnect') {
-        const { venue } = input;
-        if (!allowed.includes(venue)) return send(400, { error: 'This trading venue is unavailable.' });
-        const previous = store.getConnection(owner, venue);
-        const inUse = store.listPositions(owner).some(row => active(row) && row.legs.some(leg => leg.venue === venue));
-        if (path.endsWith('/disconnect')) {
-          if (inUse) return send(409, { error: 'Close or reconcile the active pair before disconnecting this venue.' });
-          store.removeConnection(owner, venue);
-        } else {
-          if (venue === 'reya') return send(400, { error: 'Connect Reya with your owner wallet in Create Bot.' });
-          const fields = venue === 'lighter' ? ['accountIndex', 'keyIndex', 'apiPrivateKey']
-            : venue === 'ondo' ? ['keyId', 'apiSecret']
-            : venue === 'bullet' ? ['ownerAddress', 'delegateSeed']
-            : venue === 'decibel' ? ['subaccount', 'apiWalletKey']
-            : venue === 'arcus' ? ['address', 'accountIndex', 'seed']
-            : venue === 'qfex' ? ['publicKey', 'secret'] : ['account', 'agentKey'];
-          const credentials = Object.fromEntries(fields.map(field => [field, typeof input[field] === 'string' ? input[field].trim() : '']));
-          try {
-            const account = await adapters[venue].validate(credentials);
-            if (inUse && previous?.account !== account) return send(409, { error: 'An active pair uses the current venue account.' });
-            store.putConnection(owner, venue, account, credentials);
-          } catch {
-            return send(400, { error: 'Could not verify the venue account. Check the permissions, credentials and network.' });
-          }
-        }
-        return send(200, { connections: store.listConnections(owner) });
-      }
-      if (path === '/api/trading/quote') return send(200, await pairs.quote(owner, input));
-      if (path === '/api/trading/execute') return send(200, await pairs.execute(owner, input.id));
-      if (path === '/api/trading/refresh') return send(200, await pairs.refresh(owner, input.id));
-      return send(404, { error: 'Unknown trading endpoint.' });
+      const handled = await storage.withOwner(owner, store => mutate(store, owner, path, input, send));
+      if (!handled) return send(409, { error: 'A trading request is already in progress.' });
     } catch (error) {
-      const message = error instanceof SyntaxError || !(error instanceof Error) || /SQLITE|constraint|JSON|DecimalError|Unexpected|decrypt|upstream/i.test(error.message)
+      const storageError = error?.code && /^(?:[0-9A-Z]{5}|E[A-Z]+|ERR_.*)$/.test(error.code);
+      const message = error instanceof SyntaxError || !(error instanceof Error) || storageError ||
+        /SQLITE|constraint|JSON|DecimalError|Unexpected|decrypt|upstream|timeout exceeded/i.test(error.message)
         ? 'Trading request could not be completed. Refresh both positions before retrying.' : error.message;
-      return send(400, { error: message });
-    } finally {
-      if (mutate) pending.delete(owner);
+      if (!response.headersSent) return send(400, { error: message });
     }
   };
+
+  async function mutate(store, owner, path, input, send) {
+    if (path.startsWith('/api/trading/reya-')) {
+      if (!adapters.reya) return send(400, { error: 'Reya trading is available on mainnet.' });
+      const reyaSetup = createReyaSetup(store);
+      if (path === '/api/trading/reya-signer') return send(200, await reyaSetup.prepare(owner, input));
+      if (path === '/api/trading/reya-authorize') return send(200, await reyaSetup.authorize(owner, input.signature));
+      if (path === '/api/trading/reya-status') return send(200, await reyaSetup.finish(owner));
+    }
+    if (path === '/api/trading/connect' || path === '/api/trading/disconnect') {
+      const { venue } = input;
+      if (!allowed.includes(venue)) return send(400, { error: 'This trading venue is unavailable.' });
+      const [previous, positions] = await Promise.all([store.getConnection(owner, venue), store.listActivePositions(owner)]);
+      const inUse = positions.some(row => row.legs.some(leg => leg.venue === venue));
+      if (path.endsWith('/disconnect')) {
+        if (inUse) return send(409, { error: 'Close or reconcile the active pair before disconnecting this venue.' });
+        await store.removeConnection(owner, venue);
+      } else {
+        if (venue === 'reya') return send(400, { error: 'Connect Reya with your owner wallet in Create Bot.' });
+        const fields = venue === 'lighter' ? ['accountIndex', 'keyIndex', 'apiPrivateKey']
+          : venue === 'ondo' ? ['keyId', 'apiSecret']
+          : venue === 'bullet' ? ['ownerAddress', 'delegateSeed']
+          : venue === 'decibel' ? ['subaccount', 'apiWalletKey']
+          : venue === 'arcus' ? ['address', 'accountIndex', 'seed']
+          : venue === 'qfex' ? ['publicKey', 'secret'] : ['account', 'agentKey'];
+        const credentials = Object.fromEntries(fields.map(field => [field, typeof input[field] === 'string' ? input[field].trim() : '']));
+        try {
+          const account = await adapters[venue].validate(credentials);
+          if (inUse && previous?.account !== account) return send(409, { error: 'An active pair uses the current venue account.' });
+          await store.putConnection(owner, venue, account, credentials);
+        } catch {
+          return send(400, { error: 'Could not verify the venue account. Check the permissions, credentials and network.' });
+        }
+      }
+      return send(200, { connections: await store.listConnections(owner) });
+    }
+    const pairs = pairService(store, adapters, enabled, orderBooks);
+    if (path === '/api/trading/quote') return send(200, await pairs.quote(owner, input));
+    if (path === '/api/trading/execute') return send(200, await pairs.execute(owner, input.id));
+    if (path === '/api/trading/refresh') return send(200, await pairs.refresh(owner, input.id));
+    return send(404, { error: 'Unknown trading endpoint.' });
+  }
 }

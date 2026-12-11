@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "vite build",
+    "build": "vite build && node backend/compressAssets.js",
+    "start": "node backend/server.js",
+    "db:import": "node backend/trading/importSqlite.js",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test"
   },
@@ -18,8 +20,10 @@
     "bs58": "6.0.0",
     "decimal.js": "^10.6.0",
     "jose": "^6.3.1",
+    "pg": "^8.23.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "sirv": "^3.0.2",
     "viem": "^2.58.11",
     "vite": "^7.0.0",
     "ws": "^8.23.2"

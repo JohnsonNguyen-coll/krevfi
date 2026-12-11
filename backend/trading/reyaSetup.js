@@ -39,8 +39,8 @@ async function relayPermission(setup, signature) {
 }
 
 export function createReyaSetup(store, { accounts = readReyaPerpAccounts, permission = readReyaTradingPermission, relay = relayPermission, now = Date.now } = {}) {
-  function getSetup(owner) {
-    const setup = store.getReyaSetup(owner);
+  async function getSetup(owner) {
+    const setup = await store.getReyaSetup(owner);
     return setup?.expires > now() ? setup : null;
   }
 
@@ -49,8 +49,8 @@ export function createReyaSetup(store, { accounts = readReyaPerpAccounts, permis
   }
 
   async function finish(owner) {
-    if (store.getConnection(owner, 'reya')) return { state: 'connected' };
-    const setup = getSetup(owner);
+    if (await store.getConnection(owner, 'reya')) return { state: 'connected' };
+    const setup = await getSetup(owner);
     if (!setup) throw new Error('Start a new Reya connection.');
     if (!await permission(setup.wallet, setup.address)) {
       return { state: awaiting(setup) ? 'pending' : 'retry' };
@@ -58,19 +58,19 @@ export function createReyaSetup(store, { accounts = readReyaPerpAccounts, permis
     if (!(await accounts(setup.wallet)).some(account => account.id === setup.accountId)) {
       throw new Error('This Reya account is no longer available. Choose another account.');
     }
-    store.putConnection(owner, 'reya', setup.wallet + ':' + setup.accountId, {
+    await store.putConnection(owner, 'reya', setup.wallet + ':' + setup.accountId, {
       ownerWallet: setup.wallet, accountId: setup.accountId, agentKey: setup.agentKey,
     });
-    store.clearReyaSetup(owner);
+    await store.clearReyaSetup(owner);
     return { state: 'connected' };
   }
 
   async function prepare(owner, input) {
-    if (store.getConnection(owner, 'reya')) return { state: 'connected' };
+    if (await store.getConnection(owner, 'reya')) return { state: 'connected' };
     const wallet = walletAddress(input.ownerWallet);
     const list = await accounts(wallet);
     if (!list.some(account => account.id === input.accountId)) throw new Error('Choose a perp account owned by this wallet.');
-    let setup = getSetup(owner);
+    let setup = await getSetup(owner);
     if (setup?.wallet !== wallet) {
       if (setup && awaiting(setup)) throw new Error('Wait for the previous Reya authorization before switching wallets.');
       const agentKey = generatePrivateKey();
@@ -78,7 +78,7 @@ export function createReyaSetup(store, { accounts = readReyaPerpAccounts, permis
     }
     setup.accountId = input.accountId;
     if (!awaiting(setup)) setup.deadline = Math.floor(now() / 1_000) + signatureLifetime;
-    store.putReyaSetup(owner, setup);
+    await store.putReyaSetup(owner, setup);
     if (setup.submittedAt != null) {
       const result = await finish(owner);
       if (result.state !== 'retry') return result;
@@ -87,8 +87,8 @@ export function createReyaSetup(store, { accounts = readReyaPerpAccounts, permis
   }
 
   async function authorize(owner, signature) {
-    if (store.getConnection(owner, 'reya')) return { state: 'connected' };
-    const setup = getSetup(owner);
+    if (await store.getConnection(owner, 'reya')) return { state: 'connected' };
+    const setup = await getSetup(owner);
     if (!setup) throw new Error('Start a new Reya connection.');
     if (setup.submittedAt != null) {
       const result = await finish(owner);
@@ -107,13 +107,13 @@ export function createReyaSetup(store, { accounts = readReyaPerpAccounts, permis
 
     setup.submittedAt = now();
     setup.expires = now() + submittedLifetime;
-    store.putReyaSetup(owner, setup);
+    await store.putReyaSetup(owner, setup);
     const receipt = await relay(setup, signature).catch(() => null);
     if (receipt?.txSubmitted === false && !receipt.txHash) {
       if (await permission(setup.wallet, setup.address)) return finish(owner);
       delete setup.submittedAt;
       delete setup.deadline;
-      store.putReyaSetup(owner, setup);
+      await store.putReyaSetup(owner, setup);
       throw new Error('Reya rejected the authorization. Request a fresh signature and try again.');
     }
     return { state: 'pending' };

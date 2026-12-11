@@ -4,10 +4,10 @@ import { fundingResponse } from './backend/funding.js';
 import { registerFundingStream } from './backend/fundingStream.js';
 import { createTradingApi } from './backend/trading/api.js';
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, isPreview }) => {
   const envDir = fileURLToPath(new URL('./', import.meta.url));
   const config = { ...loadEnv(mode, envDir, ''), ...process.env };
-  const tradingApi = createTradingApi(config, envDir);
+  const tradingApi = createTradingApi(config, envDir, { production: Boolean(isPreview && mode === 'production') });
   function register(server) {
     const getLiveRate = registerFundingStream(server.httpServer);
     server.middlewares.use((request, response, next) => fundingResponse(request, response, next, config, getLiveRate));
