@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Asset, Venue } from '../../components/MarketIdentity.jsx';
-import { compareFunding, day, fundingAssets, localInput, percent, presetRanges, valueTone } from '../../markets.js';
+import { compareFunding, day, fundingAssets, fundingVenues, localInput, percent, presetRanges, valueTone } from '../../markets.js';
 import { AssetSelect } from '../../components/AssetSelect.jsx';
 import { VenueSelect } from '../../components/VenueSelect.jsx';
 import { pageCount, Pagination } from '../../components/Pagination.jsx';
@@ -77,7 +77,10 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
       <p>Compare BTC, ETH and SOL funding across venues.</p></div><button className="button" onClick={() => create()}>Create Bot</button></section>
     <section className="terminal-panel">
       <div className="toolbar radar-views" role="group" aria-label="Funding view">
-        <button className="chip" aria-pressed={!currentRates} onClick={() => setCurrentRates(false)}>Historical APR</button>
+        <button className="chip" aria-pressed={!currentRates} onClick={() => {
+          setCurrentRates(false);
+          if (!fundingVenues.some(option => option.id === venue)) setVenue('');
+        }}>Historical APR</button>
         <button className="chip" aria-pressed={currentRates} onClick={() => setCurrentRates(true)}>Current rates</button>
       </div>
       <div className="toolbar">
@@ -92,7 +95,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
             setChartPair(null);
           }}>Custom</button>
         </div>}
-        <VenueSelect filter value={venue} onChange={value => { setVenue(value); setPage(0); setChartPair(null); }} />
+        <VenueSelect filter availableVenues={currentRates ? undefined : fundingVenues} value={venue} onChange={value => { setVenue(value); setPage(0); setChartPair(null); }} />
         <AssetSelect className="radar-asset" marketCatalog={radarAssets} value={filteredAsset} includeAll={!currentRates}
           onChange={value => {
             if (currentRates) setCurrentAsset(value);

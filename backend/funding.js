@@ -6,7 +6,6 @@ const cache = new Map();
 const currentCache = new Map();
 const scanCache = new Map();
 const historyVenues = fundingVenues.filter(venue => venue.id !== 'decibel');
-const fundingVenueIds = new Set(fundingVenues.map(venue => venue.id));
 export function normalizeHistory(raw, start, end, now = Date.now(), periodMinutes = 60) {
   const interval = periodMinutes * 60_000;
   const bucket = new Map();
@@ -82,7 +81,7 @@ async function readCurrentRates(market, getLiveRate) {
   const cached = currentCache.get(market.id);
   if (cached) return cached.snapshot;
   const snapshot = (async () => {
-    const feeds = Object.entries(currentSources).filter(([venue]) => fundingVenueIds.has(venue));
+    const feeds = Object.entries(currentSources);
     const values = await Promise.allSettled(feeds.map(async ([venue, load]) => {
       const value = getLiveRate?.(venue, market.id) ?? await load(market);
       if (!Number.isFinite(value?.rate) || !Number.isFinite(value?.periodMinutes) || value.periodMinutes <= 0) return null;
