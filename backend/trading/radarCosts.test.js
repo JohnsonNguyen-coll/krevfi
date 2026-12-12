@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dec, positiveLevels } from './book.js';
 import { projectFundingNet } from '../../frontend/src/features/funding/projectFundingNet.js';
-import { estimateRadarCosts } from './radarCosts.js';
+import { createRadarCostReader, estimateRadarCosts } from './radarCosts.js';
 
 const market = (fee, bids, asks) => ({
   bids: positiveLevels(bids), asks: positiveLevels(asks), step: dec(1),
@@ -54,4 +54,18 @@ test('caps the matched maximum at the shallowest of all four fills', () => {
   const wider = estimateRadarCosts(1400, 'lighter', 'qfex', [long, short], 100);
   assert.equal(wider.quantity, '6');
   assert.deepEqual(wider.maxSize, { quantity: '6', usdPerLeg: 607 });
+});
+
+test('distinguishes unsupported markets from live book failures and size limits', async () => {
+  const read = createRadarCostReader({
+    lighter: { market: async () => market(0, [[99, 10]], [[101, 10]]) },
+    ondo: { market: async () => { throw new Error('Should not be requested for BTC'); } },
+    reya: { market: async () => { throw new Error('Venue timed out'); } },
+  });
+  const input = { asset: 'BTC', long: 'lighter', capital: 1000, slippageBps: 25 };
+  assert.equal((await read({ ...input, short: 'ondo' })).code, 'unsupported_market');
+  assert.equal((await read({ ...input, short: 'reya' })).code, 'order_book_unavailable');
+
+  const shallow = market(0, [[99, 1]], [[101, 1]]);
+  assert.equal(estimateRadarCosts(1000, 'lighter', 'reya', [shallow, shallow], 25).code, 'size_unavailable');
 });

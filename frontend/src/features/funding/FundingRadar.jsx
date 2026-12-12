@@ -8,12 +8,14 @@ import { FundingEstimateForm, FundingNetDialog, FundingNetEstimate, netEstimate,
 import { FundingChartDialog } from './FundingChart.jsx';
 import { CurrentFundingRates } from './CurrentFundingRates.jsx';
 import { rollingRange, useFundingRates } from './useFundingRates.js';
+import { useTrading } from '../trading/TradingSession.jsx';
 import { useFundingScan } from './useFundingScan.js';
 
 const pageSize = 10;
 const featuredAssets = new Map(fundingAssets.map(asset => [asset.id, asset]));
 
 export function FundingRadar({ active, create, asset, setAsset, marketCatalog }) {
+  const { config } = useTrading();
   const [period, setPeriod] = useState('7D');
   const [range, setRange] = useState(null);
   const [currentRates, setCurrentRates] = useState(false);
@@ -69,10 +71,13 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
     setRange({ start, end });
   }
 
-  const rows = result && !currentRates ? compareFunding(result.series, result.start, result.end)
+  const fundingPairs = result && !currentRates ? compareFunding(result.series, result.start, result.end)
     .filter(row => !venue || row.long.venue === venue || row.short.venue === venue) : [];
+  const assetsByVenue = config?.assetsByVenue;
+  const candidates = assetsByVenue ? fundingPairs.filter(({ asset, long, short }) =>
+    assetsByVenue[long.venue]?.includes(asset) && assetsByVenue[short.venue]?.includes(asset)) : [];
   const rowKey = radarPairKey;
-  const chartRow = rows.find(row => rowKey(row) === chartPair);
+  const chartRow = candidates.find(row => rowKey(row) === chartPair);
   const { data: chartData, error: chartError } = useFundingRates({
     active: active && allAssets && Boolean(chartRow), asset: chartRow?.asset,
     current: false, start: result?.start, end: result?.end,
@@ -81,23 +86,41 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
     ? compareFunding(chartData.series, chartData.start, chartData.end).find(row => rowKey(row) === chartPair)
     : allAssets ? null : chartRow;
   const historyReady = !allAssets || scan?.complete || Boolean(error);
-  const costs = useRadarCosts(active && !currentRates && historyReady, rows, estimate);
+  const costs = useRadarCosts(active && !currentRates && historyReady, candidates, estimate);
+  const rows = costs ? candidates.filter(row => costs.get(rowKey(row))?.legs?.length === 2) : [];
   const scenario = result ? { ...estimate, historyMs: result.end - result.start } : null;
   const estimates = new Map(rows.map(row => {
     const key = rowKey(row);
     return [key, netEstimate(costs?.get(key), row, scenario, feeOverrides[key])];
   }));
-  const ranked = costs ? [...rows].sort((a, b) => {
+  const ranked = [...rows].sort((a, b) => {
     const first = estimates.get(rowKey(a))?.net;
     const second = estimates.get(rowKey(b))?.net;
     if (first == null) return second == null ? 0 : 1;
     if (second == null) return -1;
     return second - first;
-  }) : rows;
+  });
   const netRow = rows.find(row => rowKey(row) === netPair);
   const netBreakdown = netRow && estimates.get(netPair);
   const current = Math.min(page, pageCount(rows.length, pageSize) - 1);
   const visible = ranked.slice(current * pageSize, (current + 1) * pageSize);
+  const emptyMessage = !config ? 'Checking supported trading markets…'
+    : !assetsByVenue ? 'Trading market availability could not be loaded.'
+    : !historyReady || !result ? error || 'Loading funding history…'
+    : !fundingPairs.length ? 'No comparable pair with complete funding history for this selection.'
+    : !candidates.length ? 'No pair in this selection supports trading on both venues.'
+    : !costs ? 'Checking live order books…'
+    : [...costs.values()].some(cost => cost.code === 'size_unavailable')
+      ? 'No pair passed the live order-book check at this size and slippage. Adjust the estimate or refresh.'
+      : 'No pair has both live order books available. Refresh to try again.';
+
+  function refreshResults() {
+    setScanRefresh(value => value + 1);
+    setEstimate(previous => ({ ...previous, revision: previous.revision + 1 }));
+    setPage(0);
+    setChartPair(null);
+    setNetPair(null);
+  }
 
   return <>
     <section className="app-title"><div><p className="eyebrow">Funding arbitrage</p><h1>Funding Radar</h1>
@@ -152,10 +175,9 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
             estimateToggle.current?.focus();
           }} />
         </div>
-        {allAssets && scan?.total != null && <div className="toolbar radar-results">
-          <p className="table-meta">{scan.scanned} of {scan.total} featured assets checked · {rows.length} pairs</p>
-          {(scan.complete || error) && <button type="button" className="chip"
-            onClick={() => { setScanRefresh(value => value + 1); setPage(0); setChartPair(null); }}>Refresh results</button>}
+        {(allAssets && scan?.total != null || !!costs) && <div className="toolbar radar-results">
+          {allAssets && scan?.total != null && <p className="table-meta">{scan.scanned} of {scan.total} featured assets checked{costs ? ' · ' + rows.length + ' pairs passed the order-book check' : ''}</p>}
+          {historyReady && <button type="button" className="chip" onClick={refreshResults}>Refresh results</button>}
         </div>}
         {result?.decibelPending && <p className="table-meta" role="status">Syncing Decibel funding from Aptos…</p>}
         {rows.length > 0 ? <div className="table-scroll"><table className="radar-table">
@@ -171,7 +193,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
               {costs?.get(rowKey(row))?.maxSize ? money(costs.get(rowKey(row)).maxSize.usdPerLeg) : '—'}
             </td>
             <td><button className="chip" onClick={() => setChartPair(rowKey(row))}>Chart</button> <button className="chip" onClick={() => create(row, estimate)}>Create Bot</button></td></tr>)}</tbody>
-        </table></div> : <p className="notice" role="status">{error || (allAssets && !scan?.complete ? 'Scanning settled funding…' : result ? 'No comparable pair with complete settlement data for this selection.' : 'Fetching settled funding…')}</p>}
+        </table></div> : <p className="notice" role="status">{emptyMessage}</p>}
         <Pagination page={current} size={pageSize} total={rows.length} label="Funding pairs"
           setPage={next => { setPage(next); setChartPair(null); }} />
         {active && netBreakdown && <FundingNetDialog pair={netRow} cost={costs.get(netPair)} scenario={scenario}

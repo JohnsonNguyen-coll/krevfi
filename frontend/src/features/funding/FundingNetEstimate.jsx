@@ -49,7 +49,7 @@ export function useRadarCosts(active, rows, scenario) {
           const { estimates } = await response.json();
           return estimates.map(([pair, cost]) => [asset + ':' + pair, cost]);
         } catch {
-          return group.map(key => [key, { error: 'Cost estimate unavailable.' }]);
+          return group.map(key => [key, { code: 'order_book_unavailable', error: 'Cost estimate unavailable.' }]);
         }
       }));
       if (!controller.signal.aborted) setSnapshot({ keys, capital, slippageBps, revision, estimates: new Map(estimates.flat()) });
@@ -77,9 +77,7 @@ function NetValue({ net, capital }) {
 }
 
 export function FundingNetEstimate({ cost, scenario, estimate, pair, onOpen }) {
-  if (!scenario) return <span className="muted">—</span>;
-  if (!cost) return <span className="muted">Estimating…</span>;
-  if (cost.error) return <span className="muted">{cost.error}</span>;
+  if (!cost || !scenario || !estimate) return null;
 
   const net = estimate.net;
   const context = pair.asset + ' · ' + venueName(pair.long.venue) + ' / ' + venueName(pair.short.venue);

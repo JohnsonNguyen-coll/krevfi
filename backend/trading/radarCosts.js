@@ -77,7 +77,7 @@ export function estimateRadarCosts(capital, long, short, markets, slippageBps) {
         const legs = [roundTrip(markets[0], capacity, long), roundTrip(markets[1], capacity, short)];
         maxSize = { quantity: capacity.toFixed(), usdPerLeg: Math.max(...legs.map(leg => leg.buyNotional)) };
       } catch {
-        return { maxSize, error: 'Order limits cannot support this pair at the selected slippage.' };
+        return { maxSize, code: 'size_unavailable', error: 'Order limits cannot support this pair at the selected slippage.' };
       }
     }
   }
@@ -85,7 +85,7 @@ export function estimateRadarCosts(capital, long, short, markets, slippageBps) {
     return { ...estimateAtCapital(capital, long, short, markets, capacity, slippageBps), maxSize };
   } catch (error) {
     if (slippageBps == null) throw error;
-    return { maxSize, error: 'Current depth or order limits cannot support this size.' };
+    return { maxSize, code: 'size_unavailable', error: 'Current depth or order limits cannot support this size.' };
   }
 }
 
@@ -139,7 +139,7 @@ export function createRadarCostReader(adapters) {
   return async ({ asset, long, short, capital, slippageBps = 25 }) => {
     if (!pairTradeAssetIds.has(asset) || long === short || !Object.hasOwn(adapters, long) || !Object.hasOwn(adapters, short)
         || ![long, short].every(venue => tradeAssets[venue]?.includes(asset))) {
-      return { error: 'Order-book data is unavailable for this pair.' };
+      return { code: 'unsupported_market', error: 'Trading is unavailable for this asset on one or both venues.' };
     }
     if (!Number.isFinite(capital) || capital < 2 || capital > 200_000) return { error: 'Enter total capital from $2 to $200,000.' };
     if (!Number.isInteger(slippageBps) || slippageBps < 1 || slippageBps > 200) {
@@ -147,8 +147,8 @@ export function createRadarCostReader(adapters) {
     }
     let markets;
     try { markets = await Promise.all([readMarket(long, asset), readMarket(short, asset)]); }
-    catch { return { error: 'Order-book data is unavailable for this pair.' }; }
+    catch { return { code: 'order_book_unavailable', error: 'Could not load a live order book for both venues.' }; }
     try { return estimateRadarCosts(capital, long, short, markets, slippageBps); }
-    catch { return { error: 'Current depth or order limits cannot support this size.' }; }
+    catch { return { code: 'order_book_unavailable', error: 'One of the live order books could not be used.' }; }
   };
 }
