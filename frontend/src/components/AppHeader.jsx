@@ -11,7 +11,7 @@ export function AppHeader({ screen }) {
       {[['radar', 'Funding Radar'], ['trade', 'Pair Trade'], ['positions', 'Positions']].map(([id, name]) =>
         <a className="app-nav-link" href={appRoutes[id]} onClick={event => followAppLink(event, id)}
           key={id} aria-current={screen === id ? 'page' : undefined}>{name}</a>)}
-      <HeaderDropdown label="More" align="end" key={screen}>{phaseTwo.map(name =>
+      <HeaderDropdown label="More" align="end" key={screen} openOnHover>{phaseTwo.map(name =>
         <div className="header-dropdown-row" key={name}><span>{name}</span><small>Coming soon</small></div>)}</HeaderDropdown>
     </nav>
     {appId ? <Account /> : <button className="button compact app-sign-in" disabled title="Add a Privy app ID to enable sign-in">Sign in</button>}

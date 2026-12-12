@@ -9,7 +9,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 .container{width:min(1320px,calc(100% - 96px));margin-inline:auto}
 .topbar{position:relative;z-index:3;border-bottom:1px solid var(--line);background:#0f0e10}
 .topbar-inner{width:min(1450px,calc(100% - 96px));margin:auto;min-height:71px;display:flex;align-items:center;justify-content:space-between;gap:32px}
-.wordmark{display:inline-flex;align-items:center;gap:9px;width:fit-content;color:var(--ink);font-size:1.46rem;letter-spacing:-.09em;font-weight:850;line-height:1;white-space:nowrap}
+.wordmark{display:inline-flex;align-items:center;gap:9px;width:fit-content;color:var(--ink);font-size:1.46rem;letter-spacing:-.025em;font-weight:800;line-height:1;white-space:nowrap}
 .wordmark img{flex:none}
 .landing-nav,.app-nav{display:flex;align-items:center;gap:26px;font-size:.9rem}
 .landing-nav a:not(.button),.app-nav a,.app-nav summary{color:var(--muted)}
@@ -74,6 +74,7 @@ tr:last-child td{border-bottom:0}
 .positive{color:var(--positive)}
 .asset{display:inline-flex;gap:7px;align-items:center;vertical-align:middle}
 .asset img{object-fit:contain;border-radius:50%}
+.asset img.company-logo{padding:2px;border-radius:5px;background:#f6f0eb}
 .asset img[hidden]{display:none}
 .asset-symbol{font-weight:750;color:var(--ink)}
 .asset-name{margin-left:3px;font-size:.8rem;color:var(--muted)}
@@ -110,7 +111,7 @@ tr:last-child td{border-bottom:0}
 
 .app-shell{padding-block:45px 70px}
 .app-title{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:27px}
-.app-title h1{font-size:clamp(2.3rem,5vw,4.5rem);letter-spacing:-.075em;margin:0 0 10px}
+.app-title h1{font-size:clamp(2.3rem,5vw,4.5rem);letter-spacing:-.045em;font-weight:750;line-height:1.1;margin:0 0 10px}
 .app-title p{margin:0;color:var(--muted)}
 .app-nav{margin-right:auto}
 .app-nav details{position:relative}

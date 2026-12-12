@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { assets } from '../../markets.js';
+import { assetInfo, assets } from '../../markets.js';
 
 const defaults = new Map(assets.map(asset => [asset.id, asset]));
 
@@ -17,7 +17,10 @@ export function useMarketCatalog() {
         const extended = new Map(defaults);
         for (const asset of assets.sort((a, b) => a.id.localeCompare(b.id))) {
           const existing = extended.get(asset.id);
-          extended.set(asset.id, { ...asset, ...existing, logo: existing?.logo ?? asset.logo });
+          const local = assetInfo(asset.id);
+          extended.set(asset.id, { ...local, ...asset, ...existing,
+            name: existing?.name ?? asset.name ?? local.name, logo: local.logo ?? asset.logo });
+
         }
         setCatalog(extended);
       })

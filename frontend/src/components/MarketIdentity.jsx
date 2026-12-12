@@ -2,9 +2,10 @@ import { assetInfo, venues } from '../markets.js';
 
 export function Asset({ id, data, full = false }) {
   const base = assetInfo(id);
-  const asset = { ...base, ...data, logo: base.logo ?? data?.logo };
+  const asset = { ...base, ...data, name: data?.name ?? base.name, logo: base.logo ?? data?.logo };
   return <span className="asset">
-    {asset.logo && <img key={asset.logo} src={asset.logo} alt="" width="24" height="24" loading="lazy" decoding="async"
+    {asset.logo && <img key={asset.logo} src={asset.logo} className={base.companyLogo ? 'company-logo' : undefined}
+      alt="" width="24" height="24" loading="lazy" decoding="async"
       onError={event => event.currentTarget.hidden = true} />}
     <span className="asset-symbol">{asset.id}</span>
     {full && asset.name && asset.name !== id && <span className="asset-name">{asset.name}</span>}

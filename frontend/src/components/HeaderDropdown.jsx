@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-export function HeaderDropdown({ label, children, align = 'start' }) {
+export function HeaderDropdown({ label, children, align = 'start', openOnHover = false }) {
   const dropdown = useRef(null);
   useEffect(() => {
     function dismiss(event) {
@@ -10,7 +10,13 @@ export function HeaderDropdown({ label, children, align = 'start' }) {
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
   }, []);
-  return <details className={'header-dropdown align-' + align} ref={dropdown} onKeyDown={event => {
+  function setMouseOpen(event, open) {
+    if (openOnHover && event.pointerType === 'mouse') event.currentTarget.open = open;
+  }
+
+  return <details className={'header-dropdown align-' + align} ref={dropdown}
+    onPointerEnter={event => setMouseOpen(event, true)} onPointerLeave={event => setMouseOpen(event, false)}
+    onKeyDown={event => {
     if (event.key !== 'Escape' || !event.currentTarget.open) return;
     event.preventDefault();
     event.currentTarget.open = false;

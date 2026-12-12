@@ -586,5 +586,1295 @@
   "ZORA": {
     "file": "/brands/ZORA.jpg",
     "source": "https://coin-images.coingecko.com/coins/images/54693/large/zora.jpg?1741094751"
+  },
+  "0G": {
+    "file": "/brands/0G.png",
+    "source": "https://static.coinpaprika.com/coin/zero-gravity-0g/logo.png",
+    "name": "0G"
+  },
+  "1INCH": {
+    "file": "/brands/1INCH.png",
+    "source": "https://static.coinpaprika.com/coin/1inch-1inch/logo.png",
+    "name": "1INCH"
+  },
+  "2Z": {
+    "file": "/brands/2Z.png",
+    "source": "https://static.coinpaprika.com/coin/2z-doublezero/logo.png",
+    "name": "DoubleZero"
+  },
+  "AAOI": {
+    "file": "/brands/AAOI.png",
+    "source": "https://images.financialmodelingprep.com/symbol/AAOI.png"
+  },
+  "ABCL": {
+    "file": "/brands/ABCL.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ABCL.png"
+  },
+  "ABSI": {
+    "file": "/brands/ABSI.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ABSI.png"
+  },
+  "ABVX": {
+    "file": "/brands/ABVX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ABVX.png"
+  },
+  "ADEA": {
+    "file": "/brands/ADEA.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ADEA.png"
+  },
+  "AEHR": {
+    "file": "/brands/AEHR.png",
+    "source": "https://images.financialmodelingprep.com/symbol/AEHR.png"
+  },
+  "AERO": {
+    "file": "/brands/AERO.png",
+    "source": "https://coin-images.coingecko.com/coins/images/102179737/thumb/aero-token.png?1792751076",
+    "name": "Aerodrome Finance"
+  },
+  "AI": {
+    "file": "/brands/AI.png",
+    "source": "https://images.financialmodelingprep.com/symbol/AI.png"
+  },
+  "AKAM": {
+    "file": "/brands/AKAM.png",
+    "source": "https://images.financialmodelingprep.com/symbol/AKAM.png"
+  },
+  "ALAB": {
+    "file": "/brands/ALAB.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ALAB.png"
+  },
+  "ALICE": {
+    "file": "/brands/ALICE.png",
+    "source": "https://static.coinpaprika.com/coin/alice-my-neighbor-alice/logo.png",
+    "name": "My Neighbor Alice"
+  },
+  "ALNT": {
+    "file": "/brands/ALNT.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ALNT.png"
+  },
+  "AMC": {
+    "file": "/brands/AMC.png",
+    "source": "https://images.financialmodelingprep.com/symbol/AMC.png"
+  },
+  "ANKR": {
+    "file": "/brands/ANKR.png",
+    "source": "https://static.coinpaprika.com/coin/ankr-ankr-network/logo.png",
+    "name": "Ankr"
+  },
+  "ANTHROPIC": {
+    "file": "/brands/ANTHROPIC.svg",
+    "source": "https://cdn.simpleicons.org/anthropic/191518",
+    "name": "Anthropic",
+    "companyLogo": true
+  },
+  "APEX": {
+    "file": "/brands/APEX.png",
+    "source": "https://static.coinpaprika.com/coin/apex-apex-token/logo.png",
+    "name": "ApeX Token"
+  },
+  "API3": {
+    "file": "/brands/API3.png",
+    "source": "https://static.coinpaprika.com/coin/api3-api3/logo.png",
+    "name": "API3"
+  },
+  "APLD": {
+    "file": "/brands/APLD.png",
+    "source": "https://images.financialmodelingprep.com/symbol/APLD.png",
+    "name": "Applied Digital"
+  },
+  "APP": {
+    "file": "/brands/APP.png",
+    "source": "https://images.financialmodelingprep.com/symbol/APP.png",
+    "name": "AppLovin"
+  },
+  "AR": {
+    "file": "/brands/AR.jpg",
+    "source": "https://coin-images.coingecko.com/coins/images/4343/thumb/oRt6SiEN_400x400.jpg?1696504946",
+    "name": "Arweave"
+  },
+  "ARC": {
+    "file": "/brands/ARC.png",
+    "source": "https://static.coinpaprika.com/coin/arcsol-ai-rig-complex/logo.png",
+    "name": "AI Rig Complex"
+  },
+  "ARKM": {
+    "file": "/brands/ARKM.png",
+    "source": "https://static.coinpaprika.com/coin/arkm-arkham/logo.png",
+    "name": "Arkham"
+  },
+  "ASML": {
+    "file": "/brands/ASML.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ASML.png"
+  },
+  "ASST": {
+    "file": "/brands/ASST.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ASST.png"
+  },
+  "ASTER": {
+    "file": "/brands/ASTER.png",
+    "source": "https://coin-images.coingecko.com/coins/images/69040/thumb/_ASTER.png?1757326782",
+    "name": "Aster"
+  },
+  "ASTS": {
+    "file": "/brands/ASTS.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ASTS.png"
+  },
+  "AVNT": {
+    "file": "/brands/AVNT.png",
+    "source": "https://static.coinpaprika.com/coin/avantis/logo.png",
+    "name": "Veranta"
+  },
+  "AXL": {
+    "file": "/brands/AXL.png",
+    "source": "https://static.coinpaprika.com/coin/ico-axelar/logo.png",
+    "name": "Axelar"
+  },
+  "AXTI": {
+    "file": "/brands/AXTI.png",
+    "source": "https://images.financialmodelingprep.com/symbol/AXTI.png"
+  },
+  "AZTEC": {
+    "file": "/brands/AZTEC.png",
+    "source": "https://static.coinpaprika.com/coin/aztec-aztec/logo.png",
+    "name": "AZTEC"
+  },
+  "BAND": {
+    "file": "/brands/BAND.png",
+    "source": "https://static.coinpaprika.com/coin/band-band-protocol/logo.png",
+    "name": "Band Protocol"
+  },
+  "BB": {
+    "file": "/brands/BB.png",
+    "source": "https://images.financialmodelingprep.com/symbol/BB.png"
+  },
+  "BE": {
+    "file": "/brands/BE.png",
+    "source": "https://images.financialmodelingprep.com/symbol/BE.png"
+  },
+  "BEAM": {
+    "file": "/brands/BEAM.png",
+    "source": "https://coin-images.coingecko.com/coins/images/32417/thumb/cgicon.png?1747892021",
+    "name": "Beam Token"
+  },
+  "BERA": {
+    "file": "/brands/BERA.png",
+    "source": "https://static.coinpaprika.com/coin/bera-berachain/logo.png",
+    "name": "Berachain"
+  },
+  "BFLY": {
+    "file": "/brands/BFLY.png",
+    "source": "https://images.financialmodelingprep.com/symbol/BFLY.png"
+  },
+  "BIO": {
+    "file": "/brands/BIO.png",
+    "source": "https://static.coinpaprika.com/coin/bio-bio-protocol/logo.png",
+    "name": "BIO Protocol"
+  },
+  "BITU": {
+    "file": "/brands/BITU.png",
+    "source": "https://images.financialmodelingprep.com/symbol/BITU.png"
+  },
+  "BLUR": {
+    "file": "/brands/BLUR.png",
+    "source": "https://static.coinpaprika.com/coin/blur-blur/logo.png",
+    "name": "Blur"
+  },
+  "BNC": {
+    "file": "/brands/BNC.png",
+    "source": "https://static.coinpaprika.com/coin/bnc-bitfrost/logo.png",
+    "name": "Bitfrost"
+  },
+  "BX": {
+    "file": "/brands/BX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/BX.png"
+  },
+  "CAKE": {
+    "file": "/brands/CAKE.png",
+    "source": "https://coin-images.coingecko.com/coins/images/12632/thumb/pancakeswap-cake-logo_%281%29.png?1696512440",
+    "name": "Pancake"
+  },
+  "CC": {
+    "file": "/brands/CC.png",
+    "source": "https://images.financialmodelingprep.com/symbol/CC.png"
+  },
+  "CCJ": {
+    "file": "/brands/CCJ.png",
+    "source": "https://images.financialmodelingprep.com/symbol/CCJ.png"
+  },
+  "CELO": {
+    "file": "/brands/CELO.png",
+    "source": "https://static.coinpaprika.com/coin/celo-celo/logo.png",
+    "name": "Celo"
+  },
+  "CELR": {
+    "file": "/brands/CELR.png",
+    "source": "https://static.coinpaprika.com/coin/celr-celer-network/logo.png",
+    "name": "Celer Network"
+  },
+  "CETUS": {
+    "file": "/brands/CETUS.png",
+    "source": "https://static.coinpaprika.com/coin/cetus-cetus-protocol/logo.png",
+    "name": "Cetus Protocol"
+  },
+  "CGNX": {
+    "file": "/brands/CGNX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/CGNX.png"
+  },
+  "CHIP": {
+    "file": "/brands/CHIP.png",
+    "source": "https://static.coinpaprika.com/coin/chip-usdai/logo.png",
+    "name": "USD.AI"
+  },
+  "CHZ": {
+    "file": "/brands/CHZ.png",
+    "source": "https://static.coinpaprika.com/coin/chz-chiliz/logo.png",
+    "name": "Chiliz"
+  },
+  "CIEN": {
+    "file": "/brands/CIEN.png",
+    "source": "https://images.financialmodelingprep.com/symbol/CIEN.png"
+  },
+  "CIFR": {
+    "file": "/brands/CIFR.png",
+    "source": "https://images.financialmodelingprep.com/symbol/CIFR.png"
+  },
+  "COHR": {
+    "file": "/brands/COHR.png",
+    "source": "https://images.financialmodelingprep.com/symbol/COHR.png"
+  },
+  "COMP": {
+    "file": "/brands/COMP.png",
+    "source": "https://coin-images.coingecko.com/coins/images/10775/thumb/COMP.png?1696510737",
+    "name": "Compound"
+  },
+  "COPX": {
+    "file": "/brands/COPX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/COPX.png"
+  },
+  "COTI": {
+    "file": "/brands/COTI.png",
+    "source": "https://static.coinpaprika.com/coin/coti-coti/logo.png",
+    "name": "COTI"
+  },
+  "CPER": {
+    "file": "/brands/CPER.png",
+    "source": "https://images.financialmodelingprep.com/symbol/CPER.png"
+  },
+  "CRDO": {
+    "file": "/brands/CRDO.png",
+    "source": "https://images.financialmodelingprep.com/symbol/CRDO.png"
+  },
+  "CRML": {
+    "file": "/brands/CRML.png",
+    "source": "https://images.financialmodelingprep.com/symbol/CRML.png"
+  },
+  "CRO": {
+    "file": "/brands/CRO.png",
+    "source": "https://coin-images.coingecko.com/coins/images/7310/thumb/CRO.png?1794186148",
+    "name": "Cronos"
+  },
+  "CRON": {
+    "file": "/brands/CRON.png",
+    "source": "https://images.financialmodelingprep.com/symbol/CRON.png"
+  },
+  "CVNA": {
+    "file": "/brands/CVNA.png",
+    "source": "https://images.financialmodelingprep.com/symbol/CVNA.png"
+  },
+  "CYBER": {
+    "file": "/brands/CYBER.png",
+    "source": "https://static.coinpaprika.com/coin/cyber-cyberconnect/logo.png",
+    "name": "CyberConnect"
+  },
+  "DJT": {
+    "file": "/brands/DJT.png",
+    "source": "https://images.financialmodelingprep.com/symbol/DJT.png"
+  },
+  "DKNG": {
+    "file": "/brands/DKNG.png",
+    "source": "https://images.financialmodelingprep.com/symbol/DKNG.png"
+  },
+  "DLR": {
+    "file": "/brands/DLR.png",
+    "source": "https://images.financialmodelingprep.com/symbol/DLR.png"
+  },
+  "DRAM": {
+    "file": "/brands/DRAM.png",
+    "source": "https://images.financialmodelingprep.com/symbol/DRAM.png"
+  },
+  "DRV": {
+    "file": "/brands/DRV.png",
+    "source": "https://coin-images.coingecko.com/coins/images/52889/thumb/Token_Logo.png?1734601695",
+    "name": "Derive"
+  },
+  "DXYZ": {
+    "file": "/brands/DXYZ.png",
+    "source": "https://images.financialmodelingprep.com/symbol/DXYZ.png"
+  },
+  "DYDX": {
+    "file": "/brands/DYDX.png",
+    "source": "https://static.coinpaprika.com/coin/dydx-dydx-chain/logo.png",
+    "name": "DYDX Chain"
+  },
+  "EBAY": {
+    "file": "/brands/EBAY.png",
+    "source": "https://images.financialmodelingprep.com/symbol/EBAY.png"
+  },
+  "EQIX": {
+    "file": "/brands/EQIX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/EQIX.png"
+  },
+  "EVAA": {
+    "file": "/brands/EVAA.png",
+    "source": "https://static.coinpaprika.com/coin/evaa-evaa-protocol/logo.png",
+    "name": "EVAA Protocol"
+  },
+  "EWJ": {
+    "file": "/brands/EWJ.png",
+    "source": "https://images.financialmodelingprep.com/symbol/EWJ.png"
+  },
+  "EWT": {
+    "file": "/brands/EWT.png",
+    "source": "https://images.financialmodelingprep.com/symbol/EWT.png"
+  },
+  "EWY": {
+    "file": "/brands/EWY.png",
+    "source": "https://images.financialmodelingprep.com/symbol/EWY.png"
+  },
+  "EWZ": {
+    "file": "/brands/EWZ.png",
+    "source": "https://images.financialmodelingprep.com/symbol/EWZ.png"
+  },
+  "FCEL": {
+    "file": "/brands/FCEL.png",
+    "source": "https://images.financialmodelingprep.com/symbol/FCEL.png"
+  },
+  "FET": {
+    "file": "/brands/FET.png",
+    "source": "https://coin-images.coingecko.com/coins/images/5681/thumb/ASI.png?1719827289",
+    "name": "Artificial Superintelligence Alliance"
+  },
+  "FLEX": {
+    "file": "/brands/FLEX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/FLEX.png"
+  },
+  "FLOW": {
+    "file": "/brands/FLOW.png",
+    "source": "https://static.coinpaprika.com/coin/flow-flow/logo.png",
+    "name": "Flow"
+  },
+  "FOLKS": {
+    "file": "/brands/FOLKS.png",
+    "source": "https://static.coinpaprika.com/coin/folks-folks-finance/logo.png",
+    "name": "Folks Finance"
+  },
+  "FSLY": {
+    "file": "/brands/FSLY.png",
+    "source": "https://images.financialmodelingprep.com/symbol/FSLY.png"
+  },
+  "FTNT": {
+    "file": "/brands/FTNT.png",
+    "source": "https://images.financialmodelingprep.com/symbol/FTNT.png"
+  },
+  "GAS": {
+    "file": "/brands/GAS.png",
+    "source": "https://static.coinpaprika.com/coin/gas-gas/logo.png",
+    "name": "Gas"
+  },
+  "GD": {
+    "file": "/brands/GD.png",
+    "source": "https://images.financialmodelingprep.com/symbol/GD.png"
+  },
+  "GLD": {
+    "file": "/brands/GLD.png",
+    "source": "https://images.financialmodelingprep.com/symbol/GLD.png"
+  },
+  "GLW": {
+    "file": "/brands/GLW.png",
+    "source": "https://images.financialmodelingprep.com/symbol/GLW.png"
+  },
+  "GLXY": {
+    "file": "/brands/GLXY.png",
+    "source": "https://images.financialmodelingprep.com/symbol/GLXY.png"
+  },
+  "GMX": {
+    "file": "/brands/GMX.png",
+    "source": "https://static.coinpaprika.com/coin/gmx-gmx/logo.png",
+    "name": "GMX"
+  },
+  "GNRC": {
+    "file": "/brands/GNRC.png",
+    "source": "https://images.financialmodelingprep.com/symbol/GNRC.png"
+  },
+  "GPRO": {
+    "file": "/brands/GPRO.png",
+    "source": "https://images.financialmodelingprep.com/symbol/GPRO.png"
+  },
+  "GRAB": {
+    "file": "/brands/GRAB.png",
+    "source": "https://images.financialmodelingprep.com/symbol/GRAB.png"
+  },
+  "GRND": {
+    "file": "/brands/GRND.png",
+    "source": "https://images.financialmodelingprep.com/symbol/GRND.png"
+  },
+  "HBAR": {
+    "file": "/brands/HBAR.png",
+    "source": "https://coin-images.coingecko.com/coins/images/3688/thumb/hbar.png?1696504364",
+    "name": "Hedera Hashgraph"
+  },
+  "HIMS": {
+    "file": "/brands/HIMS.png",
+    "source": "https://images.financialmodelingprep.com/symbol/HIMS.png"
+  },
+  "HOT": {
+    "file": "/brands/HOT.png",
+    "source": "https://static.coinpaprika.com/coin/hot-holo/logo.png",
+    "name": "Holo"
+  },
+  "HPE": {
+    "file": "/brands/HPE.png",
+    "source": "https://images.financialmodelingprep.com/symbol/HPE.png"
+  },
+  "HSAI": {
+    "file": "/brands/HSAI.png",
+    "source": "https://images.financialmodelingprep.com/symbol/HSAI.png"
+  },
+  "HUBS": {
+    "file": "/brands/HUBS.png",
+    "source": "https://images.financialmodelingprep.com/symbol/HUBS.png"
+  },
+  "HUT": {
+    "file": "/brands/HUT.png",
+    "source": "https://images.financialmodelingprep.com/symbol/HUT.png"
+  },
+  "IBIT": {
+    "file": "/brands/IBIT.png",
+    "source": "https://images.financialmodelingprep.com/symbol/IBIT.png"
+  },
+  "IBRX": {
+    "file": "/brands/IBRX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/IBRX.png"
+  },
+  "ICE": {
+    "file": "/brands/ICE.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ICE.png"
+  },
+  "IGV": {
+    "file": "/brands/IGV.png",
+    "source": "https://images.financialmodelingprep.com/symbol/IGV.png"
+  },
+  "ILMN": {
+    "file": "/brands/ILMN.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ILMN.png"
+  },
+  "IMTX": {
+    "file": "/brands/IMTX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/IMTX.png"
+  },
+  "INJ": {
+    "file": "/brands/INJ.png",
+    "source": "https://coin-images.coingecko.com/coins/images/12882/thumb/Other_200x200.png?1738782212",
+    "name": "Injective Protocol"
+  },
+  "IOTA": {
+    "file": "/brands/IOTA.png",
+    "source": "https://coin-images.coingecko.com/coins/images/692/thumb/IOTA_Thumbnail_%281%29.png?1743772896",
+    "name": "IOTA"
+  },
+  "IOTX": {
+    "file": "/brands/IOTX.png",
+    "source": "https://static.coinpaprika.com/coin/iotx-iotex/logo.png",
+    "name": "IoTeX"
+  },
+  "IOVA": {
+    "file": "/brands/IOVA.png",
+    "source": "https://images.financialmodelingprep.com/symbol/IOVA.png"
+  },
+  "IREN": {
+    "file": "/brands/IREN.png",
+    "source": "https://images.financialmodelingprep.com/symbol/IREN.png"
+  },
+  "IWM": {
+    "file": "/brands/IWM.png",
+    "source": "https://images.financialmodelingprep.com/symbol/IWM.png"
+  },
+  "JASMY": {
+    "file": "/brands/JASMY.jpg",
+    "source": "https://coin-images.coingecko.com/coins/images/13876/thumb/JASMY200x200.jpg?1696513620",
+    "name": "JasmyCoin"
+  },
+  "JBL": {
+    "file": "/brands/JBL.png",
+    "source": "https://images.financialmodelingprep.com/symbol/JBL.png"
+  },
+  "KAITO": {
+    "file": "/brands/KAITO.png",
+    "source": "https://static.coinpaprika.com/coin/kaito-kaito/logo.png",
+    "name": "KAITO"
+  },
+  "KAS": {
+    "file": "/brands/KAS.png",
+    "source": "https://coin-images.coingecko.com/coins/images/25751/thumb/kaspa-icon-exchanges.png?1696524837",
+    "name": "Kaspa"
+  },
+  "KITE": {
+    "file": "/brands/KITE.png",
+    "source": "https://coin-images.coingecko.com/coins/images/70426/thumb/KITE-ICON.png?1762328605",
+    "name": "Kite"
+  },
+  "KLAC": {
+    "file": "/brands/KLAC.png",
+    "source": "https://images.financialmodelingprep.com/symbol/KLAC.png"
+  },
+  "KORU": {
+    "file": "/brands/KORU.png",
+    "source": "https://images.financialmodelingprep.com/symbol/KORU.png"
+  },
+  "LINEA": {
+    "file": "/brands/LINEA.png",
+    "source": "https://static.coinpaprika.com/coin/linea-linea/logo.png",
+    "name": "Linea"
+  },
+  "LIT": {
+    "file": "/brands/LIT.png",
+    "source": "https://coin-images.coingecko.com/coins/images/71121/thumb/lighter.png?1765888098",
+    "name": "Lighter"
+  },
+  "LITE": {
+    "file": "/brands/LITE.png",
+    "source": "https://images.financialmodelingprep.com/symbol/LITE.png"
+  },
+  "LPTH": {
+    "file": "/brands/LPTH.png",
+    "source": "https://images.financialmodelingprep.com/symbol/LPTH.png"
+  },
+  "LRCX": {
+    "file": "/brands/LRCX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/LRCX.png"
+  },
+  "LSCC": {
+    "file": "/brands/LSCC.png",
+    "source": "https://images.financialmodelingprep.com/symbol/LSCC.png"
+  },
+  "LUNR": {
+    "file": "/brands/LUNR.png",
+    "source": "https://images.financialmodelingprep.com/symbol/LUNR.png"
+  },
+  "MAGS": {
+    "file": "/brands/MAGS.png",
+    "source": "https://images.financialmodelingprep.com/symbol/MAGS.png"
+  },
+  "MANTA": {
+    "file": "/brands/MANTA.png",
+    "source": "https://static.coinpaprika.com/coin/manta-manta-network/logo.png",
+    "name": "Manta Network"
+  },
+  "MDT": {
+    "file": "/brands/MDT.png",
+    "source": "https://static.coinpaprika.com/coin/mdt-measurable-data-token/logo.png",
+    "name": "Measurable Data Token"
+  },
+  "MEGA": {
+    "file": "/brands/MEGA.png",
+    "source": "https://static.coinpaprika.com/coin/mega-megaeth/logo.png",
+    "name": "MegaETH"
+  },
+  "MET": {
+    "file": "/brands/MET.png",
+    "source": "https://coin-images.coingecko.com/coins/images/69110/thumb/meteora.png?1757517561",
+    "name": "Meteora"
+  },
+  "MINA": {
+    "file": "/brands/MINA.png",
+    "source": "https://static.coinpaprika.com/coin/mina-mina-protocol/logo.png",
+    "name": "Mina Protocol"
+  },
+  "MITK": {
+    "file": "/brands/MITK.png",
+    "source": "https://images.financialmodelingprep.com/symbol/MITK.png"
+  },
+  "MMED": {
+    "file": "/brands/MMED.png",
+    "source": "https://images.financialmodelingprep.com/symbol/MMED.png"
+  },
+  "MORPHO": {
+    "file": "/brands/MORPHO.png",
+    "source": "https://coin-images.coingecko.com/coins/images/29837/thumb/Morpho-token-icon.png?1726771230",
+    "name": "Morpho"
+  },
+  "MSTU": {
+    "file": "/brands/MSTU.png",
+    "source": "https://images.financialmodelingprep.com/symbol/MSTU.png"
+  },
+  "MTCH": {
+    "file": "/brands/MTCH.png",
+    "source": "https://images.financialmodelingprep.com/symbol/MTCH.png"
+  },
+  "MTL": {
+    "file": "/brands/MTL.png",
+    "source": "https://static.coinpaprika.com/coin/mtl-metal/logo.png",
+    "name": "Metal"
+  },
+  "MXL": {
+    "file": "/brands/MXL.png",
+    "source": "https://images.financialmodelingprep.com/symbol/MXL.png"
+  },
+  "NBIS": {
+    "file": "/brands/NBIS.png",
+    "source": "https://images.financialmodelingprep.com/symbol/NBIS.png"
+  },
+  "NEM": {
+    "file": "/brands/NEM.png",
+    "source": "https://images.financialmodelingprep.com/symbol/NEM.png"
+  },
+  "NEO": {
+    "file": "/brands/NEO.png",
+    "source": "https://coin-images.coingecko.com/coins/images/480/thumb/NEO_512_512.png?1696501735",
+    "name": "NEO"
+  },
+  "NET": {
+    "file": "/brands/NET.png",
+    "source": "https://images.financialmodelingprep.com/symbol/NET.png"
+  },
+  "NIGHT": {
+    "file": "/brands/NIGHT.png",
+    "source": "https://coin-images.coingecko.com/coins/images/71015/thumb/midnight.png?1765193080",
+    "name": "Midnight"
+  },
+  "NIL": {
+    "file": "/brands/NIL.png",
+    "source": "https://static.coinpaprika.com/coin/nil-nillion/logo.png",
+    "name": "Nillion"
+  },
+  "NMR": {
+    "file": "/brands/NMR.png",
+    "source": "https://static.coinpaprika.com/coin/nmr-numeraire/logo.png",
+    "name": "Numeraire"
+  },
+  "NOC": {
+    "file": "/brands/NOC.png",
+    "source": "https://images.financialmodelingprep.com/symbol/NOC.png"
+  },
+  "NOK": {
+    "file": "/brands/NOK.png",
+    "source": "https://images.financialmodelingprep.com/symbol/NOK.png"
+  },
+  "NOW": {
+    "file": "/brands/NOW.png",
+    "source": "https://images.financialmodelingprep.com/symbol/NOW.png"
+  },
+  "NU": {
+    "file": "/brands/NU.png",
+    "source": "https://images.financialmodelingprep.com/symbol/NU.png"
+  },
+  "NUAI": {
+    "file": "/brands/NUAI.png",
+    "source": "https://images.financialmodelingprep.com/symbol/NUAI.png"
+  },
+  "NVTS": {
+    "file": "/brands/NVTS.png",
+    "source": "https://images.financialmodelingprep.com/symbol/NVTS.png"
+  },
+  "ONT": {
+    "file": "/brands/ONT.png",
+    "source": "https://static.coinpaprika.com/coin/ont-ontology/logo.png",
+    "name": "Ontology"
+  },
+  "OPENAI": {
+    "file": "/brands/OPENAI.ico",
+    "source": "https://openai.com/favicon.ico",
+    "name": "OpenAI",
+    "companyLogo": true
+  },
+  "OUST": {
+    "file": "/brands/OUST.png",
+    "source": "https://images.financialmodelingprep.com/symbol/OUST.png"
+  },
+  "PATH": {
+    "file": "/brands/PATH.png",
+    "source": "https://images.financialmodelingprep.com/symbol/PATH.png"
+  },
+  "PAXG": {
+    "file": "/brands/PAXG.png",
+    "source": "https://coin-images.coingecko.com/coins/images/9519/thumb/asset-paxg.png?1785284785",
+    "name": "PAX Gold"
+  },
+  "PAYP": {
+    "file": "/brands/PAYP.png",
+    "source": "https://images.financialmodelingprep.com/symbol/PAYP.png"
+  },
+  "PFG": {
+    "file": "/brands/PFG.png",
+    "source": "https://images.financialmodelingprep.com/symbol/PFG.png"
+  },
+  "PL": {
+    "file": "/brands/PL.png",
+    "source": "https://images.financialmodelingprep.com/symbol/PL.png"
+  },
+  "PLUG": {
+    "file": "/brands/PLUG.png",
+    "source": "https://images.financialmodelingprep.com/symbol/PLUG.png"
+  },
+  "PLUME": {
+    "file": "/brands/PLUME.png",
+    "source": "https://static.coinpaprika.com/coin/plume-plume/logo.png",
+    "name": "Plume"
+  },
+  "PM": {
+    "file": "/brands/PM.png",
+    "source": "https://images.financialmodelingprep.com/symbol/PM.png"
+  },
+  "POPCAT": {
+    "file": "/brands/POPCAT.png",
+    "source": "https://static.coinpaprika.com/coin/popcat-popcat/logo.png",
+    "name": "Popcat"
+  },
+  "PREDICT": {
+    "file": "/brands/PREDICT.png",
+    "source": "https://coin-images.coingecko.com/coins/images/102179849/thumb/predict_fun.png?1793241166",
+    "name": "Predict.fun"
+  },
+  "PRLB": {
+    "file": "/brands/PRLB.png",
+    "source": "https://images.financialmodelingprep.com/symbol/PRLB.png"
+  },
+  "QQQ": {
+    "file": "/brands/QQQ.png",
+    "source": "https://images.financialmodelingprep.com/symbol/QQQ.png"
+  },
+  "QURE": {
+    "file": "/brands/QURE.png",
+    "source": "https://images.financialmodelingprep.com/symbol/QURE.png"
+  },
+  "RAIL": {
+    "file": "/brands/RAIL.png",
+    "source": "https://static.coinpaprika.com/coin/rail-railgun/logo.png",
+    "name": "Railgun"
+  },
+  "RCAT": {
+    "file": "/brands/RCAT.png",
+    "source": "https://images.financialmodelingprep.com/symbol/RCAT.png"
+  },
+  "RDCM": {
+    "file": "/brands/RDCM.png",
+    "source": "https://images.financialmodelingprep.com/symbol/RDCM.png"
+  },
+  "RDW": {
+    "file": "/brands/RDW.png",
+    "source": "https://images.financialmodelingprep.com/symbol/RDW.png"
+  },
+  "RIOT": {
+    "file": "/brands/RIOT.png",
+    "source": "https://images.financialmodelingprep.com/symbol/RIOT.png"
+  },
+  "RIVER": {
+    "file": "/brands/RIVER.png",
+    "source": "https://static.coinpaprika.com/coin/river-river/logo.png",
+    "name": "River"
+  },
+  "RIVN": {
+    "file": "/brands/RIVN.png",
+    "source": "https://images.financialmodelingprep.com/symbol/RIVN.png"
+  },
+  "RSP": {
+    "file": "/brands/RSP.png",
+    "source": "https://images.financialmodelingprep.com/symbol/RSP.png"
+  },
+  "RTX": {
+    "file": "/brands/RTX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/RTX.png"
+  },
+  "RVMD": {
+    "file": "/brands/RVMD.png",
+    "source": "https://images.financialmodelingprep.com/symbol/RVMD.png"
+  },
+  "S": {
+    "file": "/brands/S.png",
+    "source": "https://coin-images.coingecko.com/coins/images/38108/thumb/200x200_Sonic_Logo.png?1734679256",
+    "name": "Sonic"
+  },
+  "SBET": {
+    "file": "/brands/SBET.png",
+    "source": "https://images.financialmodelingprep.com/symbol/SBET.png"
+  },
+  "SERV": {
+    "file": "/brands/SERV.png",
+    "source": "https://images.financialmodelingprep.com/symbol/SERV.png"
+  },
+  "SKM": {
+    "file": "/brands/SKM.png",
+    "source": "https://images.financialmodelingprep.com/symbol/SKM.png"
+  },
+  "SKR": {
+    "file": "/brands/SKR.png",
+    "source": "https://static.coinpaprika.com/coin/skr-seeker/logo.png",
+    "name": "Seeker"
+  },
+  "SLV": {
+    "file": "/brands/SLV.png",
+    "source": "https://images.financialmodelingprep.com/symbol/SLV.png"
+  },
+  "SMCI": {
+    "file": "/brands/SMCI.png",
+    "source": "https://images.financialmodelingprep.com/symbol/SMCI.png"
+  },
+  "SMH": {
+    "file": "/brands/SMH.png",
+    "source": "https://images.financialmodelingprep.com/symbol/SMH.png"
+  },
+  "SNPS": {
+    "file": "/brands/SNPS.png",
+    "source": "https://images.financialmodelingprep.com/symbol/SNPS.png"
+  },
+  "SOXL": {
+    "file": "/brands/SOXL.png",
+    "source": "https://images.financialmodelingprep.com/symbol/SOXL.png"
+  },
+  "SOXS": {
+    "file": "/brands/SOXS.png",
+    "source": "https://images.financialmodelingprep.com/symbol/SOXS.png"
+  },
+  "SPCE": {
+    "file": "/brands/SPCE.png",
+    "source": "https://images.financialmodelingprep.com/symbol/SPCE.png"
+  },
+  "SPRB": {
+    "file": "/brands/SPRB.png",
+    "source": "https://images.financialmodelingprep.com/symbol/SPRB.png"
+  },
+  "SPY": {
+    "file": "/brands/SPY.png",
+    "source": "https://images.financialmodelingprep.com/symbol/SPY.png"
+  },
+  "STABLE": {
+    "file": "/brands/STABLE.png",
+    "source": "https://static.coinpaprika.com/coin/stable-stable/logo.png",
+    "name": "Stable"
+  },
+  "STBL": {
+    "file": "/brands/STBL.png",
+    "source": "https://static.coinpaprika.com/coin/stbl-stbl/logo.png",
+    "name": "STBL"
+  },
+  "STRC": {
+    "file": "/brands/STRC.png",
+    "source": "https://images.financialmodelingprep.com/symbol/STRC.png"
+  },
+  "STX": {
+    "file": "/brands/STX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/STX.png"
+  },
+  "SUIG": {
+    "file": "/brands/SUIG.png",
+    "source": "https://images.financialmodelingprep.com/symbol/SUIG.png"
+  },
+  "SYRUP": {
+    "file": "/brands/SYRUP.png",
+    "source": "https://static.coinpaprika.com/coin/syrup-syrup-token/logo.png",
+    "name": "Syrup Token"
+  },
+  "TJX": {
+    "file": "/brands/TJX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/TJX.png"
+  },
+  "TLT": {
+    "file": "/brands/TLT.png",
+    "source": "https://images.financialmodelingprep.com/symbol/TLT.png"
+  },
+  "TMDX": {
+    "file": "/brands/TMDX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/TMDX.png"
+  },
+  "TMF": {
+    "file": "/brands/TMF.png",
+    "source": "https://images.financialmodelingprep.com/symbol/TMF.png"
+  },
+  "TMO": {
+    "file": "/brands/TMO.png",
+    "source": "https://images.financialmodelingprep.com/symbol/TMO.png"
+  },
+  "TQQQ": {
+    "file": "/brands/TQQQ.png",
+    "source": "https://images.financialmodelingprep.com/symbol/TQQQ.png"
+  },
+  "TTWO": {
+    "file": "/brands/TTWO.png",
+    "source": "https://images.financialmodelingprep.com/symbol/TTWO.png"
+  },
+  "TURBO": {
+    "file": "/brands/TURBO.png",
+    "source": "https://static.coinpaprika.com/coin/turbo-turbo/logo.png",
+    "name": "Turbo"
+  },
+  "TWST": {
+    "file": "/brands/TWST.png",
+    "source": "https://images.financialmodelingprep.com/symbol/TWST.png"
+  },
+  "UMC": {
+    "file": "/brands/UMC.png",
+    "source": "https://images.financialmodelingprep.com/symbol/UMC.png"
+  },
+  "URNM": {
+    "file": "/brands/URNM.png",
+    "source": "https://images.financialmodelingprep.com/symbol/URNM.png"
+  },
+  "USAR": {
+    "file": "/brands/USAR.png",
+    "source": "https://images.financialmodelingprep.com/symbol/USAR.png"
+  },
+  "USDE": {
+    "file": "/brands/USDE.png",
+    "source": "https://coin-images.coingecko.com/coins/images/33613/thumb/usde.png?1733810059",
+    "name": "Ethena USDe"
+  },
+  "USELESS": {
+    "file": "/brands/USELESS.png",
+    "source": "https://static.coinpaprika.com/coin/useless-useless-coin/logo.png",
+    "name": "Useless Coin"
+  },
+  "USO": {
+    "file": "/brands/USO.png",
+    "source": "https://images.financialmodelingprep.com/symbol/USO.png"
+  },
+  "UUUU": {
+    "file": "/brands/UUUU.png",
+    "source": "https://images.financialmodelingprep.com/symbol/UUUU.png"
+  },
+  "UVXY": {
+    "file": "/brands/UVXY.png",
+    "source": "https://images.financialmodelingprep.com/symbol/UVXY.png"
+  },
+  "VLO": {
+    "file": "/brands/VLO.png",
+    "source": "https://images.financialmodelingprep.com/symbol/VLO.png"
+  },
+  "VST": {
+    "file": "/brands/VST.png",
+    "source": "https://images.financialmodelingprep.com/symbol/VST.png"
+  },
+  "VVV": {
+    "file": "/brands/VVV.png",
+    "source": "https://coin-images.coingecko.com/coins/images/54023/thumb/VVV_Token_Transparent.png?1741856877",
+    "name": "Venice Token"
+  },
+  "WDC": {
+    "file": "/brands/WDC.png",
+    "source": "https://images.financialmodelingprep.com/symbol/WDC.png"
+  },
+  "WLD": {
+    "file": "/brands/WLD.jpg",
+    "source": "https://coin-images.coingecko.com/coins/images/31069/thumb/worldcoin.jpeg?1696529903",
+    "name": "Worldcoin"
+  },
+  "WLFI": {
+    "file": "/brands/WLFI.png",
+    "source": "https://coin-images.coingecko.com/coins/images/50767/thumb/wlfi.png?1756438915",
+    "name": "Official World Liberty Financial"
+  },
+  "WPM": {
+    "file": "/brands/WPM.png",
+    "source": "https://images.financialmodelingprep.com/symbol/WPM.png"
+  },
+  "WULF": {
+    "file": "/brands/WULF.png",
+    "source": "https://images.financialmodelingprep.com/symbol/WULF.png"
+  },
+  "XBI": {
+    "file": "/brands/XBI.png",
+    "source": "https://images.financialmodelingprep.com/symbol/XBI.png"
+  },
+  "XDP": {
+    "file": "/brands/XDP.png",
+    "source": "https://static.coinpaprika.com/coin/xdp-doppler-finance/logo.png",
+    "name": "Doppler Finance"
+  },
+  "XLE": {
+    "file": "/brands/XLE.png",
+    "source": "https://images.financialmodelingprep.com/symbol/XLE.png"
+  },
+  "XLF": {
+    "file": "/brands/XLF.png",
+    "source": "https://images.financialmodelingprep.com/symbol/XLF.png"
+  },
+  "XMTR": {
+    "file": "/brands/XMTR.png",
+    "source": "https://images.financialmodelingprep.com/symbol/XMTR.png"
+  },
+  "ZAMA": {
+    "file": "/brands/ZAMA.png",
+    "source": "https://coin-images.coingecko.com/coins/images/70921/thumb/zama.png?1764591992",
+    "name": "Zama"
+  },
+  "ZBRA": {
+    "file": "/brands/ZBRA.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ZBRA.png"
+  },
+  "ZEN": {
+    "file": "/brands/ZEN.png",
+    "source": "https://static.coinpaprika.com/coin/zen-horizen/logo.png",
+    "name": "Horizen"
+  },
+  "ZETA": {
+    "file": "/brands/ZETA.png",
+    "source": "https://static.coinpaprika.com/coin/zeta-zetachain/logo.png",
+    "name": "ZetaChain"
+  },
+  "ZRO": {
+    "file": "/brands/ZRO.jpg",
+    "source": "https://coin-images.coingecko.com/coins/images/28206/thumb/ftxG9_TJ_400x400.jpeg?1696527208",
+    "name": "LayerZero"
+  },
+  "ZS": {
+    "file": "/brands/ZS.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ZS.png"
+  },
+  "ANT": {
+    "file": "/brands/ANTHROPIC.svg",
+    "source": "https://cdn.simpleicons.org/anthropic/191518",
+    "name": "Anthropic",
+    "companyLogo": true
+  },
+  "1000PEPE": {
+    "file": "/brands/PEPE.jpg",
+    "source": "https://coin-images.coingecko.com/coins/images/29850/large/pepe-token.jpeg?1696528776"
+  },
+  "KPEPE": {
+    "file": "/brands/PEPE.jpg",
+    "source": "https://coin-images.coingecko.com/coins/images/29850/large/pepe-token.jpeg?1696528776"
+  },
+  "1000SHIB": {
+    "file": "/brands/SHIB.png",
+    "source": "https://coin-images.coingecko.com/coins/images/11939/large/shiba.png?1696511800"
+  },
+  "ASELS": {
+    "file": "/brands/ASELS.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ASELS.IS.png",
+    "name": "Aselsan",
+    "companyLogo": true
+  },
+  "BONK": {
+    "file": "/brands/BONK.jpg",
+    "source": "https://coin-images.coingecko.com/coins/images/28600/thumb/bonk.jpg?1696527587",
+    "name": "Bonk"
+  },
+  "BRKB": {
+    "file": "/brands/BRKB.png",
+    "source": "https://images.financialmodelingprep.com/symbol/BRK-B.png",
+    "name": "Berkshire Hathaway",
+    "companyLogo": true
+  },
+  "CAP": {
+    "file": "/brands/CAP.jpg",
+    "source": "https://coin-images.coingecko.com/coins/images/102174107/thumb/cap.jpg?1782391237",
+    "name": "Cap"
+  },
+  "FF": {
+    "file": "/brands/FF.png",
+    "source": "https://coin-images.coingecko.com/coins/images/69121/thumb/ff.png?1757573403",
+    "name": "Falcon Finance"
+  },
+  "FLOKI": {
+    "file": "/brands/FLOKI.png",
+    "source": "https://coin-images.coingecko.com/coins/images/16746/thumb/PNG_image.png?1696516318",
+    "name": "FLOKI"
+  },
+  "FOXCONN": {
+    "file": "/brands/FOXCONN.png",
+    "source": "https://images.financialmodelingprep.com/symbol/2317.TW.png",
+    "name": "Hon Hai / Foxconn",
+    "companyLogo": true
+  },
+  "FWDI": {
+    "file": "/brands/FWDI.png",
+    "source": "https://images.financialmodelingprep.com/symbol/FWDI.png",
+    "name": "Forward Industries",
+    "companyLogo": true
+  },
+  "G": {
+    "file": "/brands/G.png",
+    "source": "https://static.coinpaprika.com/coin/g-gravity/logo.png",
+    "name": "Gravity"
+  },
+  "HANMI": {
+    "file": "/brands/HANMI.png",
+    "source": "https://images.financialmodelingprep.com/symbol/042700.KS.png",
+    "name": "Hanmi Semiconductor",
+    "companyLogo": true
+  },
+  "HYUNDAI": {
+    "file": "/brands/HYUNDAI.svg",
+    "source": "https://cdn.simpleicons.org/hyundai/002C5F",
+    "name": "Hyundai Motor",
+    "companyLogo": true
+  },
+  "KIOXIA": {
+    "file": "/brands/KIOXIA.png",
+    "source": "https://images.financialmodelingprep.com/symbol/285A.T.png",
+    "name": "Kioxia",
+    "companyLogo": true
+  },
+  "KSTR": {
+    "file": "/brands/KSTR.png",
+    "source": "https://images.financialmodelingprep.com/symbol/KSTR.png",
+    "name": "KraneShares SSE STAR Market 50 ETF",
+    "companyLogo": true
+  },
+  "LG": {
+    "file": "/brands/LG.svg",
+    "source": "https://cdn.simpleicons.org/lg/191518",
+    "name": "LG Electronics",
+    "companyLogo": true
+  },
+  "MRVL": {
+    "file": "/brands/MRVL.png",
+    "source": "https://images.financialmodelingprep.com/symbol/MRVL.png",
+    "name": "Marvell Technology",
+    "companyLogo": true
+  },
+  "MX": {
+    "file": "/brands/MX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/MX.png",
+    "name": "Magnachip Semiconductor",
+    "companyLogo": true
+  },
+  "NAVER": {
+    "file": "/brands/NAVER.png",
+    "source": "https://images.financialmodelingprep.com/symbol/035420.KS.png",
+    "name": "Naver",
+    "companyLogo": true
+  },
+  "NOT": {
+    "file": "/brands/NOT.png",
+    "source": "https://static.coinpaprika.com/coin/not-notcoin/logo.png",
+    "name": "Notcoin"
+  },
+  "RELIANCE": {
+    "file": "/brands/RELIANCE.png",
+    "source": "https://images.financialmodelingprep.com/symbol/RELIANCE.NS.png",
+    "name": "Reliance Industries",
+    "companyLogo": true
+  },
+  "SAMSUNG": {
+    "file": "/brands/SAMSUNG.svg",
+    "source": "https://cdn.simpleicons.org/samsung/1428A0",
+    "name": "Samsung Electronics",
+    "companyLogo": true
+  },
+  "SKHYNIX": {
+    "file": "/brands/SKHYNIX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/000660.KS.png",
+    "name": "SK Hynix",
+    "companyLogo": true
+  },
+  "SMIC": {
+    "file": "/brands/SMIC.png",
+    "source": "https://images.financialmodelingprep.com/symbol/0981.HK.png",
+    "name": "SMIC",
+    "companyLogo": true
+  },
+  "SOFTBANK": {
+    "file": "/brands/SOFTBANK.png",
+    "source": "https://images.financialmodelingprep.com/symbol/9984.T.png",
+    "name": "SoftBank Group",
+    "companyLogo": true
+  },
+  "SPCX": {
+    "file": "/brands/SPCX.svg",
+    "source": "https://cdn.simpleicons.org/spacex/191518",
+    "name": "SpaceX",
+    "companyLogo": true
+  },
+  "TEM": {
+    "file": "/brands/TEM.png",
+    "source": "https://images.financialmodelingprep.com/symbol/TEM.png",
+    "name": "Tempus AI",
+    "companyLogo": true
+  },
+  "VCX": {
+    "file": "/brands/VCX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/VCX.png",
+    "name": "Fundrise Innovation Fund",
+    "companyLogo": true
+  },
+  "XIAOMI": {
+    "file": "/brands/XIAOMI.svg",
+    "source": "https://cdn.simpleicons.org/xiaomi/FF6900",
+    "name": "Xiaomi",
+    "companyLogo": true
+  },
+  "ZROZ": {
+    "file": "/brands/ZROZ.png",
+    "source": "https://images.financialmodelingprep.com/symbol/ZROZ.png",
+    "name": "PIMCO 25+ Year Zero Coupon U.S. Treasury Index ETF",
+    "companyLogo": true
+  },
+  "1000BONK": {
+    "file": "/brands/BONK.jpg",
+    "source": "https://coin-images.coingecko.com/coins/images/28600/thumb/bonk.jpg?1696527587",
+    "name": "Bonk"
+  },
+  "KBONK": {
+    "file": "/brands/BONK.jpg",
+    "source": "https://coin-images.coingecko.com/coins/images/28600/thumb/bonk.jpg?1696527587",
+    "name": "Bonk"
+  },
+  "1000FLOKI": {
+    "file": "/brands/FLOKI.png",
+    "source": "https://coin-images.coingecko.com/coins/images/16746/thumb/PNG_image.png?1696516318",
+    "name": "FLOKI"
+  },
+  "1000NOT": {
+    "file": "/brands/NOT.png",
+    "source": "https://static.coinpaprika.com/coin/not-notcoin/logo.png",
+    "name": "Notcoin"
+  },
+  "BRK.B": {
+    "file": "/brands/BRKB.png",
+    "source": "https://images.financialmodelingprep.com/symbol/BRK-B.png",
+    "name": "Berkshire Hathaway",
+    "companyLogo": true
+  },
+  "LGELECTRONICS": {
+    "file": "/brands/LG.svg",
+    "source": "https://cdn.simpleicons.org/lg/191518",
+    "name": "LG Electronics",
+    "companyLogo": true
+  },
+  "HYUNDAIUSD": {
+    "file": "/brands/HYUNDAI.svg",
+    "source": "https://cdn.simpleicons.org/hyundai/002C5F",
+    "name": "Hyundai Motor",
+    "companyLogo": true
+  },
+  "SAMSUNGUSD": {
+    "file": "/brands/SAMSUNG.svg",
+    "source": "https://cdn.simpleicons.org/samsung/1428A0",
+    "name": "Samsung Electronics",
+    "companyLogo": true
+  },
+  "SMSN": {
+    "file": "/brands/SAMSUNG.svg",
+    "source": "https://cdn.simpleicons.org/samsung/1428A0",
+    "name": "Samsung Electronics",
+    "companyLogo": true
+  },
+  "SKHY": {
+    "file": "/brands/SKHYNIX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/000660.KS.png",
+    "name": "SK Hynix",
+    "companyLogo": true
+  },
+  "SKHX": {
+    "file": "/brands/SKHYNIX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/000660.KS.png",
+    "name": "SK Hynix",
+    "companyLogo": true
+  },
+  "SKHYNIXUSD": {
+    "file": "/brands/SKHYNIX.png",
+    "source": "https://images.financialmodelingprep.com/symbol/000660.KS.png",
+    "name": "SK Hynix",
+    "companyLogo": true
   }
 }

@@ -9,15 +9,24 @@ export const venues = [
 export const venueName = id => venues.find(venue => venue.id === id)?.name ?? id;
 
 export const assets = [
-  { id: 'BTC', name: 'Bitcoin', coin: 'bitcoin', logo: brands.BTC?.file },
-  { id: 'ETH', name: 'Ethereum', coin: 'ethereum', logo: brands.ETH?.file },
-  { id: 'SOL', name: 'Solana', coin: 'solana', logo: brands.SOL?.file },
+  { id: 'BTC', name: 'Bitcoin', coin: 'bitcoin' },
+  { id: 'ETH', name: 'Ethereum', coin: 'ethereum' },
+  { id: 'SOL', name: 'Solana', coin: 'solana' },
   { id: 'NVDA', name: 'NVIDIA' },
   { id: 'TSLA', name: 'Tesla' },
   { id: 'AAPL', name: 'Apple' },
   { id: 'MSFT', name: 'Microsoft' },
-];
-export const assetInfo = id => assets.find(asset => asset.id === id) ?? { id, name: id, logo: brands[id]?.file };
+].map(asset => ({ ...asset, logo: brands[asset.id]?.file }));
+
+export const assetInfo = id => {
+  const brand = brands[id];
+  return {
+    id, name: brand?.name ?? id,
+    ...assets.find(asset => asset.id === id),
+    logo: brand?.file,
+    companyLogo: brand?.companyLogo ?? brand?.source?.startsWith('https://images.financialmodelingprep.com/'),
+  };
+};
 
 export const phaseTwo = ['Market Making', 'Yield', 'Rewards'];
 export const presetRanges = [{ label: '24H', days: 1 }, { label: '3D', days: 3 }, { label: '7D', days: 7 }, { label: '30D', days: 30 }];
