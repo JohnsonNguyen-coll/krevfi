@@ -123,9 +123,42 @@
   white-space: nowrap;
 }
 .asset img { flex: none; }
-.radar-views { gap: 8px; padding-block: 10px; }
-.radar-controls { align-items: center; gap: 12px 22px; }
+.radar-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  padding-inline: 15px;
+  border-bottom: 1px solid var(--line);
+}
+.radar-views button {
+  padding: 10px 0 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: .9rem;
+  font-weight: 600;
+}
+.radar-views button[aria-pressed="true"] { color: var(--accent); border-bottom-color: currentColor; }
+.radar-views button:hover { color: var(--ink); }
+.radar-controls { align-items: center; gap: 8px 14px; padding-block: 10px; }
+.radar-estimate-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: auto;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: .9rem;
+  font-weight: 650;
+}
+.radar-estimate-toggle:hover { color: var(--accent-hover); }
+.radar-estimate-toggle[aria-expanded="true"] .select-caret { margin-top: 3px; transform: rotate(225deg); }
 .radar-controls .periods { min-height: 42px; align-items: center; }
+.radar-controls .periods .chip:not([aria-pressed="true"]) { background: transparent; border-color: transparent; color: var(--muted); }
+.radar-controls .periods .chip:hover { color: var(--ink); }
 .radar-filters {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
@@ -406,6 +439,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 10rem)) max-content;
   align-items: end;
+  background: #1c1718;
 }
 .radar-estimate-form input { width: 100%; min-height: 42px; }
 .radar-estimate-form .button { min-height: 42px; }

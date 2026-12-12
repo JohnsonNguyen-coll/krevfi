@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Asset, Venue } from '../../components/MarketIdentity.jsx';
 import { compareFunding, day, fundingAssets, fundingVenues, localInput, money, percent, presetRanges, valueTone } from '../../markets.js';
 import { AssetSelect } from '../../components/AssetSelect.jsx';
@@ -26,6 +26,9 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
   const [netPair, setNetPair] = useState(null);
   const [page, setPage] = useState(0);
   const [estimate, setEstimate] = useState(null);
+  const [estimateOpen, setEstimateOpen] = useState(false);
+  const estimatePanel = useId();
+  const estimateToggle = useRef(null);
   const [sortNet, setSortNet] = useState(false);
   const [feeOverrides, setFeeOverrides] = useState({});
 
@@ -100,12 +103,12 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
     <section className="app-title"><div><p className="eyebrow">Funding arbitrage</p><h1>Funding Radar</h1>
       <p>Compare funding across venues. Select an asset to see its rates and history.</p></div><button className="button" onClick={() => create()}>Create Bot</button></section>
     <section className="terminal-panel">
-      <div className="toolbar radar-views" role="group" aria-label="Funding view">
-        <button className="chip" aria-pressed={!currentRates} onClick={() => {
+      <div className="radar-views" role="group" aria-label="Funding view">
+        <button type="button" aria-pressed={!currentRates} onClick={() => {
           setCurrentRates(false);
           if (!fundingVenues.some(option => option.id === venue)) setVenue('');
         }}>Historical APR</button>
-        <button className="chip" aria-pressed={currentRates} onClick={() => { setCurrentRates(true); setChartPair(null); }}>Current rates</button>
+        <button type="button" aria-pressed={currentRates} onClick={() => { setCurrentRates(true); setChartPair(null); }}>Current rates</button>
       </div>
       <div className="toolbar radar-controls">
         {!currentRates && <div className="periods" aria-label="Funding date range">
@@ -129,6 +132,10 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
               setChartPair(null);
             }} />
         </div>
+        {!currentRates && <button type="button" ref={estimateToggle} className="radar-estimate-toggle"
+          aria-expanded={estimateOpen} aria-controls={estimatePanel} onClick={() => setEstimateOpen(value => !value)}>
+          {estimate ? 'Edit estimate' : 'Estimate profit'} <span className="select-caret" aria-hidden="true" />
+        </button>}
       </div>
       {currentRates ? <CurrentFundingRates result={result} error={error} asset={filteredAsset} venue={venue} marketCatalog={marketCatalog} /> : <>
         {period === 'Custom' && <form className="custom-range" onSubmit={applyRange}>
@@ -137,11 +144,15 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
           <button className="button secondary compact" type="submit">Apply range</button>
           {formError && <span role="alert" className="inline-notice">{formError}</span>}
         </form>}
-        <FundingEstimateForm onEstimate={values => {
-          setEstimate(previous => ({ ...values, revision: (previous?.revision ?? 0) + 1 }));
-          setSortNet(true);
-          setPage(0);
-        }} />
+        <div id={estimatePanel} hidden={!estimateOpen}>
+          <FundingEstimateForm initial={estimate} onEstimate={values => {
+            setEstimate(previous => ({ ...values, revision: (previous?.revision ?? 0) + 1 }));
+            setSortNet(true);
+            setPage(0);
+            setEstimateOpen(false);
+            estimateToggle.current?.focus();
+          }} />
+        </div>
         {allAssets && scan?.total != null && <div className="toolbar radar-results">
           <p className="table-meta">{scan.scanned} of {scan.total} featured assets checked · {rows.length} pairs</p>
           {(scan.complete || error) && <button type="button" className="chip"

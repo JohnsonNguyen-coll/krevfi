@@ -4,10 +4,10 @@ import { projectFundingNet } from './projectFundingNet.js';
 import { Venue } from '../../components/MarketIdentity.jsx';
 import { Modal } from '../../components/Modal.jsx';
 
-export function FundingEstimateForm({ onEstimate }) {
-  const [capital, setCapital] = useState('1000');
-  const [hours, setHours] = useState('168');
-  const [slippage, setSlippage] = useState('25');
+export function FundingEstimateForm({ initial, onEstimate }) {
+  const [capital, setCapital] = useState(String(initial?.capital ?? 1000));
+  const [hours, setHours] = useState(String(initial?.hours ?? 168));
+  const [slippage, setSlippage] = useState(String(initial?.slippageBps ?? 25));
   return <form className="toolbar radar-estimate-form" onSubmit={event => {
       event.preventDefault();
       onEstimate({ capital: Number(capital), hours: Number(hours), slippageBps: Number(slippage) });
