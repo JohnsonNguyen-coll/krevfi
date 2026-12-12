@@ -1,3 +1,4 @@
+import { referenceAssetTicker } from '../referenceMarkets.js';
 import { createHmac } from 'node:crypto';
 import { requestJson } from '../fundingSources.js';
 import { dec, onStep, positiveLevels } from './book.js';
@@ -41,7 +42,9 @@ export function ondoAdapter() {
     return account.accountID;
   }
 
-  async function market(asset, liveBook) {
+  async function market(id, liveBook) {
+    const asset = referenceAssetTicker('ondo', id);
+    if (!asset) throw new Error('Market is unavailable for pairing.');
     const symbol = asset + '-USD.P';
     const [listing, book] = await Promise.all([
       request('/v1/markets'),

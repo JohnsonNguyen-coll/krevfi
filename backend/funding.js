@@ -1,5 +1,6 @@
 import { day, fundingAssets, fundingVenues } from '../frontend/src/markets.js';
 
+import { referenceAssetTicker } from './referenceMarkets.js';
 import { pairTradeAssetIds } from './trading/pairs.js';
 import { currentSources, loadMarketCatalog, nativeSources } from './fundingSources.js';
 
@@ -82,7 +83,7 @@ async function readCurrentRates(market, getLiveRate) {
   const cached = currentCache.get(market.id);
   if (cached) return cached.snapshot;
   const snapshot = (async () => {
-    const feeds = Object.entries(currentSources);
+    const feeds = Object.entries(currentSources).filter(([venue]) => referenceAssetTicker(venue, market.id));
     const values = await Promise.allSettled(feeds.map(async ([venue, load]) => {
       const value = getLiveRate?.(venue, market.id) ?? await load(market);
       if (!Number.isFinite(value?.rate) || !Number.isFinite(value?.periodMinutes) || value.periodMinutes <= 0) return null;

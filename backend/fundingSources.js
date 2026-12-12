@@ -1,4 +1,5 @@
 import { decibelMarketAddress, decodeDecibelFunding, isFreshDecibelRate } from './fundingDecibel.js';
+import { referenceAssetId, referenceAssetTicker } from './referenceMarkets.js';
 import { readQfexFunding } from './fundingQfex.js';
 
 const hour = 3_600_000;
@@ -88,7 +89,12 @@ export const loadMarketCatalog = memoCatalog(async () => {
   for (const [index, feed] of feeds.entries()) {
     if (feed.status !== 'fulfilled') continue;
     const [venue] = sources[index];
-    const markets = Map.groupBy(feed.value.filter(row => validAsset(row.id) && row.symbol), row => row.id);
+    const compatible = feed.value.flatMap(row => {
+      if (!validAsset(row.id) || !row.symbol) return [];
+      const id = referenceAssetId(venue, row.id);
+      return referenceAssetTicker(venue, id) === row.id ? [{ ...row, id }] : [];
+    });
+    const markets = Map.groupBy(compatible, row => row.id);
     for (const [id, rows] of markets) {
       const [{ name, logo }] = rows;
       const prev = catalog.get(id);
@@ -102,7 +108,9 @@ export const loadMarketCatalog = memoCatalog(async () => {
 });
 
 export async function match(venue, asset) {
-  const matches = (await listed[venue]()).filter(row => row.id === asset.id);
+  const ticker = referenceAssetTicker(venue, asset.id);
+  if (!ticker) return undefined;
+  const matches = (await listed[venue]()).filter(row => row.id === ticker);
   return matches.length === 1 ? matches[0] : undefined;
 }
 
@@ -305,8 +313,10 @@ export const currentSources = {
     return { rate: amount(row?.rate) / 8, periodMinutes: 60 };
   },
   async tradexyz(asset) {
+    const ticker = referenceAssetTicker('tradexyz', asset.id);
+    if (!ticker) return;
     const [meta, contexts] = await xyzContexts();
-    const index = asRows(meta.universe).findIndex(row => !row.isDelisted && row.name === 'xyz:' + asset.id);
+    const index = asRows(meta.universe).findIndex(row => !row.isDelisted && row.name === 'xyz:' + ticker);
     return { rate: amount(contexts[index]?.funding), periodMinutes: 60 };
   },
   async ondo(asset) {

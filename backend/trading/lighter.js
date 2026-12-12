@@ -1,3 +1,4 @@
+import { referenceAssetTicker } from '../referenceMarkets.js';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -67,7 +68,9 @@ export function lighterAdapter(network, env, root) {
     return String(index);
   }
 
-  async function market(asset, liveBook) {
+  async function market(id, liveBook) {
+    const asset = referenceAssetTicker('lighter', id);
+    if (!asset) throw new Error('Market is unavailable for pairing.');
     const [payload, live] = await Promise.all([
       get('orderBookDetails', {}), liveBook?.(),
     ]);

@@ -18,6 +18,11 @@ export const assets = [
   { id: 'TSLA', name: 'Tesla' },
   { id: 'AAPL', name: 'Apple' },
   { id: 'MSFT', name: 'Microsoft' },
+  { id: 'US500', name: 'S&P 500' },
+  { id: 'US100', name: 'Nasdaq-100' },
+  { id: 'GOLD', name: 'Gold' },
+  { id: 'SILVER', name: 'Silver' },
+  { id: 'WTI', name: 'WTI Crude Oil' },
 ].map(asset => ({ ...asset, logo: brands[asset.id]?.file }));
 
 export const fundingAssets = assets.filter(({ id }) => ['BTC', 'ETH', 'SOL', 'NVDA', 'TSLA', 'AAPL'].includes(id));

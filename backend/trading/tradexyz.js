@@ -1,3 +1,4 @@
+import { referenceAssetTicker } from '../referenceMarkets.js';
 import { ExchangeClient, HttpTransport } from '@nktkas/hyperliquid';
 import { formatPrice } from '@nktkas/hyperliquid/utils';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -25,7 +26,9 @@ export function tradeXyzAdapter(network) {
     return account.toLowerCase();
   }
 
-  async function market(asset, liveBook) {
+  async function market(id, liveBook) {
+    const asset = referenceAssetTicker('tradexyz', id);
+    if (!asset) throw new Error('Market is unavailable for pairing.');
     const symbol = dex + ':' + asset;
     const [perpDexs, meta, book] = await Promise.all([
       info('perpDexs'), info('meta', { dex }), (async () => {

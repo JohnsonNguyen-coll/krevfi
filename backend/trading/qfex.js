@@ -1,3 +1,4 @@
+import { qfexProductCategory, referenceAssetTicker } from '../referenceMarkets.js';
 import { createHmac, randomBytes } from 'node:crypto';
 import WebSocket from 'ws';
 import { requestJson } from '../fundingSources.js';
@@ -67,7 +68,9 @@ export function qfexAdapter(network) {
     return account;
   }
 
-  async function market(asset, liveBook) {
+  async function market(id, liveBook) {
+    const asset = referenceAssetTicker('qfex', id);
+    const category = qfexProductCategory(id);
     const symbol = asset + '-USD';
     const [ref, book] = await Promise.all([
       requestJson(rest, '/refdata', { ticker: symbol }),
@@ -79,11 +82,13 @@ export function qfexAdapter(network) {
       })(),
     ]);
     const row = ref.data?.find(entry => entry.symbol === symbol && entry.status === 'ACTIVE');
-    if (!row || row.base_asset !== asset || row.quote_asset !== 'USD' || row.product_category !== 'EQUITY' ||
+    if (!row || row.base_asset !== asset || row.quote_asset !== 'USD' || row.product_category !== category ||
+      (category !== 'EQUITY' && row.isolated_only) ||
       !row.order_time_in_force?.includes('IOC')) throw new Error('QFEX market is unavailable.');
     const tick = dec(row.tick_size);
     return {
       symbol, marketId: symbol, step: dec(row.lot_size), minimum: dec(row.min_quantity),
+      radarTakerRate: category === 'EQUITY' ? 0.001 : 0.0005,
       ...book,
       priceLimit: (cap, side) => side === 'buy' ? onStep(cap, tick) : cap.div(tick).ceil().times(tick),
     };

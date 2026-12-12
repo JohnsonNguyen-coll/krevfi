@@ -5,11 +5,24 @@ import { normalizeHistory } from '../backend/funding.js';
 import { currentSources, nativeSources } from '../backend/fundingSources.js';
 import { fundingStreamSources, normalizeStreamRate } from '../backend/fundingStreamSources.js';
 import { mergeFundingRates } from '../frontend/src/features/funding/useFundingStream.js';
+import { qfexProductCategory, referenceAssetId, referenceAssetTicker } from '../backend/referenceMarkets.js';
 import { decibelFundingRows, decodeDecibelSnapshot } from '../backend/fundingDecibelHistory.js';
 import { decibelMarketAddress, decibelPriceEvent, decodeDecibelFunding } from '../backend/fundingDecibel.js';
 
 const hour = day / 24;
 const start = Date.parse('2026-11-01T00:00:00Z');
+
+test('maps curated reference contracts without confusing alternate indices or ETFs', () => {
+  assert.equal(referenceAssetTicker('tradexyz', 'US500'), 'SP500');
+  assert.equal(referenceAssetTicker('tradexyz', 'US100'), undefined);
+  assert.equal(referenceAssetId('tradexyz', 'XYZ100'), 'XYZ100');
+  assert.equal(referenceAssetId('lighter', 'XAG'), 'SILVER');
+  assert.equal(referenceAssetId('qfex', 'CL'), 'WTI');
+  assert.equal(referenceAssetId('ondo', 'QQQ'), 'QQQ');
+  assert.equal(qfexProductCategory('US500'), 'INDEX');
+  assert.equal(qfexProductCategory('WTI'), 'COMMODITY');
+  assert.equal(qfexProductCategory('AAPL'), 'EQUITY');
+});
 
 test('accepts only the committed Decibel index for the requested funding hour', () => {
   const state = {

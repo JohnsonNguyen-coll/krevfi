@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { referenceAssetsFor } from '../referenceMarkets.js';
 import { dec, prepareLeg, sameQuantity, validateBook, walk } from './book.js';
 
 const equities = ['NVDA', 'TSLA', 'AAPL', 'MSFT'];
@@ -26,14 +27,14 @@ const cryptoOnThreeVenues = [
   'ZRO',
 ];
 export const tradeAssets = {
-  lighter: [...core, ...additionalEquities, ...additionalCrypto,
+  lighter: [...core, ...referenceAssetsFor('lighter'), ...additionalEquities, ...additionalCrypto,
     ...equitiesOnThreeVenues, ...equitiesOnLighterAndQfex, ...cryptoOnLighterAndTxFlow, ...cryptoOnThreeVenues],
   reya: [...core, 'AMZN', 'GOOGL', 'XRP', 'DOGE', 'BNB', 'HYPE', 'SUI', 'AAVE'],
   decibel: core,
   bullet: [...core, 'XRP', 'DOGE', 'HYPE', 'ZEC', 'UNI'],
-  ondo: [...equities, ...additionalEquities, 'XRP', 'BNB', 'HYPE', 'LINK', 'SUI', 'ZEC', 'AAVE'],
-  qfex: [...equities, ...additionalEquities, ...equitiesOnThreeVenues, ...equitiesOnQfexAndTradeXyz, ...equitiesOnLighterAndQfex],
-  tradexyz: [...equities, ...additionalEquities, ...equitiesOnThreeVenues, ...equitiesOnQfexAndTradeXyz],
+  ondo: [...equities, ...referenceAssetsFor('ondo'), ...additionalEquities, 'XRP', 'BNB', 'HYPE', 'LINK', 'SUI', 'ZEC', 'AAVE'],
+  qfex: [...equities, ...referenceAssetsFor('qfex'), ...additionalEquities, ...equitiesOnThreeVenues, ...equitiesOnQfexAndTradeXyz, ...equitiesOnLighterAndQfex],
+  tradexyz: [...equities, ...referenceAssetsFor('tradexyz'), ...additionalEquities, ...equitiesOnThreeVenues, ...equitiesOnQfexAndTradeXyz],
   arcus: [...core, ...additionalEquities, 'XRP', 'DOGE', 'BNB', 'HYPE', 'ADA', 'AVAX', 'LINK', 'SUI', 'ZEC', 'UNI', 'AAVE', ...cryptoOnThreeVenues],
   risex: [...core, 'AMZN', 'GOOGL', 'META', 'AMD', 'MSTR', 'PLTR', 'XRP', 'DOGE', 'BNB', 'HYPE', 'LINK', 'ZEC', 'AAVE'],
   txflow: [...core, ...additionalEquities.filter(asset => asset !== 'NFLX'), ...additionalCrypto,
