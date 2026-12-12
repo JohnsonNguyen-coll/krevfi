@@ -3,6 +3,9 @@
 .landing-topbar .landing-nav a:hover { color: var(--accent); }
 .landing-topbar .button { white-space: nowrap; }
 .landing-section { padding-block: clamp(48px, 7vw, 100px); scroll-margin-top: 22px; }
+.landing-section .eyebrow, .workflow .eyebrow, .hero-copy .eyebrow {
+  font-size: clamp(1rem, 1.25vw, 1.125rem);
+}
 .section-intro { max-width: 620px; margin-bottom: 30px; }
 .section-intro h2, .landing-cta h2 {
   margin: 0 0 12px;
