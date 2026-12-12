@@ -355,7 +355,7 @@
 .app-topbar { background: var(--canvas); }
 .app-topbar .with-app-nav {
   width: min(1320px, calc(100% - 96px));
-  min-height: 56px;
+  min-height: 64px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 16px;
@@ -385,12 +385,12 @@
 .app-topbar .app-nav-link, .app-topbar .app-nav summary {
   display: flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 42px;
   padding: 0 1px;
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: .8125rem;
+  font-size: .95rem;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -403,10 +403,10 @@
   text-decoration-thickness: 1px;
   text-underline-offset: 5px;
 }
-.app-topbar .wordmark img { width: 30px; height: 30px; }
-.app-topbar .wordmark { font-size: 1.25rem; }
+.app-topbar .wordmark img { width: 34px; height: 34px; }
+.app-topbar .wordmark { font-size: 1.35rem; }
 .app-topbar .app-nav .header-dropdown-content { top: 100%; min-width: 218px; }
-.app-topbar .app-sign-in { min-height: 34px; min-width: 76px; padding: 6px 12px; font-size: .8125rem; white-space: nowrap; }
+.app-topbar .app-sign-in { min-height: 38px; min-width: 80px; padding: 7px 13px; font-size: .875rem; white-space: nowrap; }
 .venue-sign-in { justify-self: start; }
 .venue-credential-preview, .venue-connected { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; }
 .venue-connected { justify-content: space-between; }
@@ -427,7 +427,7 @@
 @media (max-width: 440px) {
   .app-topbar .app-nav { gap: 12px; }
   .app-topbar .app-nav > .header-dropdown { padding-inline-start: 9px; margin-inline-start: 0; }
-  .app-topbar .app-nav-link, .app-topbar .app-nav summary { font-size: .78rem; }
+  .app-topbar .app-nav-link, .app-topbar .app-nav summary { font-size: .83rem; }
   .app-topbar .app-nav summary { gap: 5px; }
 }
 

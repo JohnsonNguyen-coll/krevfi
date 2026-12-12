@@ -1,5 +1,5 @@
 .landing-topbar .topbar-inner { width: min(1320px, calc(100% - 96px)); min-height: 63px; gap: 23px; }
-.landing-topbar .landing-nav { margin-left: auto; }
+.landing-topbar .landing-nav { margin-left: auto; font-size: .95rem; }
 .landing-topbar .landing-nav a:hover { color: var(--accent); }
 .landing-topbar .button { white-space: nowrap; }
 .landing-section { padding-block: clamp(48px, 7vw, 100px); scroll-margin-top: 22px; }
@@ -31,7 +31,7 @@
 .feature-terms li { padding: 3px 9px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--muted); font-size: .76rem; }
 .feature-flow { display: grid; gap: 0; margin: 0; }
 .feature-flow div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 15px; padding-block: 12px; border-top: 1px solid var(--line-strong); }
-.feature-flow dt { color: var(--accent); font: 600 .78rem/1.5 var(--number); text-transform: uppercase; }
+.feature-flow dt { color: var(--accent); font-weight: 600; font-size: .875rem; }
 .feature-flow dd { color: var(--ink); font: inherit; font-size: .9rem; }
 .venue-section { display: grid; grid-template-columns: minmax(0, .83fr) minmax(0, 1.17fr); align-items: center; gap: 24px 52px; }
 .venue-section .section-intro, .faq-grid .section-intro { margin-bottom: 0; }

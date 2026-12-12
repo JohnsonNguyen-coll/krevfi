@@ -30,8 +30,8 @@ export function Landing() {
         <div className="hero-grid container">
           <div className="hero-copy">
             <p className="eyebrow">Cross-venue funding arbitrage</p>
-            <h1>Find the<br /><em>funding gap.</em></h1>
-            <p className="lede">Compare funding across venues, see what fees take out, and build both sides of a trade in one place.</p>
+            <h1>Find the <em>funding gap.</em></h1>
+            <p className="lede">Compare funding and fees across venues, then build both sides of a trade in one place.</p>
             <a className="button" href="/app">Open App</a>
           </div>
           <div className="preview-panel">
