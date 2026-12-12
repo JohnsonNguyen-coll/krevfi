@@ -1,5 +1,4 @@
 import { decibelMarketAddress, decibelPriceEvent } from './fundingDecibel.js';
-import { fundingAssets } from '../frontend/src/markets.js';
 
 const fullnode = 'https://api.mainnet.aptoslabs.com/v1';
 const archive = 'https://archive.mainnet.aptoslabs.com/v1';
@@ -7,7 +6,7 @@ const resource = decibelPriceEvent.replace('PriceUpdateEvent', 'PriceDetails');
 const hour = 3_600_000;
 const grace = 120_000;
 const partsPerMillion = 1_000_000;
-const markets = fundingAssets.map(({ id }) => [id, '0x' + decibelMarketAddress(id)]);
+const markets = new Map(['BTC', 'ETH', 'SOL'].map(id => [id, '0x' + decibelMarketAddress(id)]));
 const scaleInteger = /^-?\d+$/;
 
 export function decodeDecibelSnapshot(data, time) {
@@ -125,7 +124,7 @@ export function createDecibelHistory(pool, apiKey) {
   async function storeHour(time) {
     const existing = await pool.query('SELECT symbol FROM krevfi.decibel_funding_hours WHERE funding_at = $1', [time]);
     const present = new Set(existing.rows.map(row => row.symbol));
-    const missing = markets.filter(([symbol]) => !present.has(symbol));
+    const missing = [...markets].filter(([symbol]) => !present.has(symbol));
     if (!missing.length) return;
     const block = await hourBlock(time);
     const records = await Promise.allSettled(missing.map(async ([symbol, address]) => {
@@ -150,7 +149,7 @@ export function createDecibelHistory(pool, apiKey) {
         (symbol, funding_at, funding_index, mark_price, ledger_version)
         VALUES ${tuples.join(', ')} ON CONFLICT DO NOTHING`, entries.flat());
     }
-    if (present.size !== markets.length) throw new Error('Aptos did not confirm every Decibel market for the hour.');
+    if (present.size !== markets.size) throw new Error('Aptos did not confirm every Decibel market for the hour.');
   }
 
   function queue(times) {
@@ -187,6 +186,7 @@ export function createDecibelHistory(pool, apiKey) {
   }
 
   async function read(asset, start, end) {
+    if (!markets.has(asset.id)) return null;
     const first = Math.ceil(start / hour) * hour;
     const last = Math.min(Math.floor((Date.now() - grace) / hour) * hour, Math.ceil(end / hour) * hour - hour);
     if (first > last) return { symbol: asset.id + '/USD', rows: [] };

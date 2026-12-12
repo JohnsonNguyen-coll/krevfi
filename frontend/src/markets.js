@@ -20,7 +20,7 @@ export const assets = [
   { id: 'MSFT', name: 'Microsoft' },
 ].map(asset => ({ ...asset, logo: brands[asset.id]?.file }));
 
-export const fundingAssets = assets.filter(({ id }) => ['BTC', 'ETH', 'SOL'].includes(id));
+export const fundingAssets = assets.filter(({ id }) => ['BTC', 'ETH', 'SOL', 'NVDA', 'TSLA', 'AAPL'].includes(id));
 
 export const assetInfo = id => {
   const brand = brands[id];

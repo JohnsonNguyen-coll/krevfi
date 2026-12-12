@@ -135,7 +135,7 @@ export async function fundingResponse(request, response, next, getLiveRate, read
   }
   const asset = url.searchParams.get('asset') ?? fundingAssets[0].id;
   const market = fundingAssets.find(row => row.id === asset);
-  if (!market) return send(404, { error: 'Funding Radar supports BTC, ETH and SOL.' });
+  if (!market) return send(404, { error: 'Funding Radar supports ' + fundingAssets.map(row => row.id).join(', ') + '.' });
   if (isCurrent) {
     try { return send(200, await readCurrentRates(market, getLiveRate)); }
     catch { return send(503, { error: 'Current funding feeds are unavailable.' }); }
