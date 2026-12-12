@@ -471,11 +471,20 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .venue-connection-reveal, .app-dialog[open] { animation: panel-reveal 180ms ease-out both; }
+  .venue-connection-reveal, .app-dialog[open], .select-popover:popover-open,
+  .header-dropdown[open] > .header-dropdown-content, .radar-estimate-form, .custom-range {
+    animation: panel-reveal 180ms ease-out;
+  }
+  .select-caret { transition: transform 160ms ease-out, margin-top 160ms ease-out; }
+  .app-topbar :is(.app-nav-link, summary), .terminal-layout :is(.chip, .button, .select-trigger), .radar-views button {
+    transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, scale 100ms ease-out;
+  }
+  .app-topbar :is(.app-nav-link, summary):active, .terminal-layout :is(.chip, .button, .select-trigger):active:not(:disabled),
+  .radar-views button:active { scale: .98; }
 }
 
 @keyframes panel-reveal {
-  from { opacity: 0; transform: translateY(-6px); }
+  from { opacity: 0; transform: translateY(var(--panel-reveal-offset, -6px)); }
   to { opacity: 1; transform: translateY(0); }
 }
 

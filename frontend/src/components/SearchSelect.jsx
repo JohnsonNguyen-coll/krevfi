@@ -31,6 +31,7 @@ export function SearchSelect({ label, placeholder, options, value, onChange, ren
     const below = window.innerHeight - rect.bottom - 16;
     const above = rect.top - 16;
     const flip = below < 350 && above > below;
+    panel.current.style.setProperty('--panel-reveal-offset', flip ? '6px' : '-6px');
     Object.assign(panel.current.style, {
       width: width + 'px',
       maxHeight: Math.max(120, Math.min(415, flip ? above : below)) + 'px',
