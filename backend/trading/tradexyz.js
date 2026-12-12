@@ -40,10 +40,13 @@ export function tradeXyzAdapter(network) {
     const dexIndex = perpDexs.findIndex(row => row?.name === dex);
     const marketIndex = meta.universe.findIndex(row => row.name === symbol && !row.isDelisted);
     if (dexIndex < 1 || marketIndex < 0 || !book) throw new Error('TradeXYZ market is unavailable on the selected network.');
-    const { szDecimals } = meta.universe[marketIndex];
+    const { szDecimals, growthMode, deployerFeeScale } = meta.universe[marketIndex];
+    const feeScale = Number(deployerFeeScale);
+    const radarTakerRate = feeScale === 1
+      ? 0.0009 * (growthMode === 'enabled' ? 0.1 : 1) : undefined;
     const step = dec(10).pow(-szDecimals);
     return {
-      symbol, marketId: 100000 + dexIndex * 10000 + marketIndex, step, minimum: step,
+      symbol, marketId: 100000 + dexIndex * 10000 + marketIndex, step, minimum: step, radarTakerRate,
       ...book,
       priceLimit: (cap, side) => {
         const truncated = dec(formatPrice(cap.toFixed(), szDecimals));

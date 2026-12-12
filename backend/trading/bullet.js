@@ -94,6 +94,7 @@ export function bulletAdapter() {
     const lot = row.filters.find(filter => filter.filterType === 'LOT_SIZE');
     return {
       ...book, symbol, marketId: row.marketId, chainHash: listing.chainHash, step: dec(lot.stepSize), minimum: dec(lot.minQty),
+      radarTakerRate: Number(row.takerFeeBps?.[0]) / 10_000,
       priceLimit: (cap, side) => side === 'buy' ? onStep(cap, tick) : cap.div(tick).ceil().mul(tick),
     };
   }

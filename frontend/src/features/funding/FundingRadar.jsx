@@ -4,6 +4,7 @@ import { compareFunding, day, fundingAssets, fundingVenues, localInput, percent,
 import { AssetSelect } from '../../components/AssetSelect.jsx';
 import { VenueSelect } from '../../components/VenueSelect.jsx';
 import { pageCount, Pagination } from '../../components/Pagination.jsx';
+import { FundingEstimateForm, FundingNetEstimate, useRadarCosts } from './FundingNetEstimate.jsx';
 import { FundingChart } from './FundingChart.jsx';
 import { CurrentFundingRates } from './CurrentFundingRates.jsx';
 import { rollingRange, useFundingRates } from './useFundingRates.js';
@@ -23,6 +24,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
   const [formError, setFormError] = useState('');
   const [chartPair, setChartPair] = useState(null);
   const [page, setPage] = useState(0);
+  const [estimate, setEstimate] = useState(null);
 
   const days = period === 'Custom' ? null : presetRanges.find(option => option.label === period).days;
   const filteredAsset = currentRates ? currentAsset ?? (asset || fundingAssets[0].id) : asset;
@@ -75,6 +77,8 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
     : allAssets ? null : chartRow;
   const current = Math.min(page, pageCount(rows.length, pageSize) - 1);
   const visible = rows.slice(current * pageSize, (current + 1) * pageSize);
+  const costs = useRadarCosts(active && !currentRates, visible, estimate);
+  const scenario = estimate && result ? { ...estimate, historyMs: result.end - result.start } : null;
 
   return <>
     <section className="app-title"><div><p className="eyebrow">Funding arbitrage</p><h1>Funding Radar</h1>
@@ -115,6 +119,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
           <button className="button secondary compact" type="submit">Apply range</button>
           {formError && <span role="alert" className="inline-notice">{formError}</span>}
         </form>}
+        <FundingEstimateForm onEstimate={values => setEstimate(previous => ({ ...values, revision: (previous?.revision ?? 0) + 1 }))} />
         <p className="table-meta">{new Date(displayedRange.start).toLocaleString()} – {new Date(displayedRange.end).toLocaleString()}</p>
         {allAssets && scan?.total != null && <div className="toolbar">
           <p className="table-meta">{scan.scanned} of {scan.total} featured assets checked · {rows.length} pairs</p>
@@ -123,11 +128,12 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
         </div>}
         {result?.decibelPending && <p className="table-meta" role="status">Syncing Decibel funding from Aptos…</p>}
         {rows.length > 0 ? <div className="table-scroll"><table className="radar-table">
-          <thead><tr><th>Asset</th><th>Long venue</th><th>Long funding</th><th>Short venue</th><th>Short funding</th><th>Funding gap</th><th>Historical APR</th><th>Action</th></tr></thead>
+          <thead><tr><th>Asset</th><th>Long venue</th><th>Long funding</th><th>Short venue</th><th>Short funding</th><th>Funding gap</th><th>Historical APR</th><th>Est. net profit</th><th>Action</th></tr></thead>
           <tbody>{visible.map(row => <tr key={rowKey(row)}><td><Asset id={row.asset} data={marketCatalog.get(row.asset)} full /></td>
             <td title={row.long.symbol}><Venue id={row.long.venue} /></td><td className={'number ' + valueTone(row.long.total)}>{percent(row.long.total, 4)}</td>
             <td title={row.short.symbol}><Venue id={row.short.venue} /></td><td className={'number ' + valueTone(row.short.total)}>{percent(row.short.total, 4)}</td>
             <td className={'number ' + valueTone(row.spread)}>{percent(row.spread, 4)}</td><td className={'number ' + valueTone(row.apr)}>{percent(row.apr)}</td>
+            <td><FundingNetEstimate cost={costs?.get(rowKey(row))} row={row} scenario={scenario} /></td>
             <td><button className="chip" onClick={() => setChartPair(rowKey(row))}>Chart</button> <button className="chip" onClick={() => create(row)}>Create Bot</button></td></tr>)}</tbody>
         </table></div> : <p className="notice" role="status">{error || (allAssets && !scan?.complete ? 'Scanning settled funding…' : result ? 'No comparable pair with complete settlement data for this selection.' : 'Fetching settled funding…')}</p>}
         <Pagination page={current} size={pageSize} total={rows.length} label="Funding pairs"

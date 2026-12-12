@@ -53,11 +53,14 @@ export function compareFunding(series, start, end) {
   if (count < 2 || end <= start) return [];
   const byAsset = Map.groupBy(series.filter(row => row.coverage === 'complete'), row => row.asset);
   return [...byAsset.entries()].flatMap(([asset, group]) => {
-    const markets = group.map(market => ({
-      ...market,
-      total: market.settledTotal ?? market.events.filter(event => event.time >= start && event.time < end)
-        .reduce((sum, event) => sum + event.rate, 0),
-    })).sort((a, b) => a.total - b.total);
+    const markets = group.map(market => {
+      const events = market.events?.filter(event => event.time >= start && event.time < end) ?? [];
+      return {
+        ...market,
+        total: market.settledTotal ?? events.reduce((sum, event) => sum + event.rate, 0),
+        absoluteTotal: market.absoluteSettledTotal ?? events.reduce((sum, event) => sum + Math.abs(event.rate), 0),
+      };
+    }).sort((a, b) => a.total - b.total);
     return markets.flatMap((long, index) => markets.slice(index + 1)
       .filter(short => short.venue !== long.venue)
       .map(short => ({

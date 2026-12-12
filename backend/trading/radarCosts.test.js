@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { dec, positiveLevels } from './book.js';
+import { projectFundingNet } from '../../frontend/src/features/funding/projectFundingNet.js';
+import { estimateRadarCosts } from './radarCosts.js';
+
+const market = (fee, bids, asks) => ({
+  bids: positiveLevels(bids), asks: positiveLevels(asks), step: dec(1),
+  minimum: dec(1), time: Date.now(), radarTakerRate: fee,
+});
+
+test('separates spread and depth slippage and bills all four fill notionals', () => {
+  const long = market(0, [[99, 1], [98, 10]], [[101, 1], [102, 10]]);
+  const short = market(0.001, [[98, 10]], [[100, 10]]);
+  const costs = estimateRadarCosts(440, 'lighter', 'qfex', [long, short]);
+  assert.equal(costs.quantity, '2');
+  assert.deepEqual(costs.legs.map(leg => [leg.buyNotional, leg.sellNotional, leg.spread, leg.slippage, leg.takerRate]), [
+    [203, 197, 4, 2, 0],
+    [200, 196, 4, 0, 0.001],
+  ]);
+  assert.ok(Math.abs(costs.platformFee - 796 * 0.0003) < 1e-12);
+});
+
+test('leaves unknown fees unpriced and rejects shallow closing depth', () => {
+  const long = market(undefined, [[99, 4]], [[101, 4]]);
+  const short = market(undefined, [[99, 4]], [[101, 4]]);
+  assert.equal(estimateRadarCosts(400, 'tradexyz', 'unpriced', [long, short]).legs[0].takerRate, null);
+  long.bids = positiveLevels([[99, 0.5]]);
+  assert.throws(() => estimateRadarCosts(400, 'tradexyz', 'unpriced', [long, short]), /order book/i);
+});
+
+test('projects historical carry over the requested hold and deducts Bullet funding fees', () => {
+  const cost = { platformFee: 0.6, legs: [
+    { venue: 'bullet', fundingNotional: 500, buyNotional: 500, sellNotional: 499, spread: 0.6, slippage: 0.4 },
+    { venue: 'reya', fundingNotional: 500, buyNotional: 501, sellNotional: 500, spread: 0.8, slippage: 0.2 },
+  ] };
+  const row = { long: { total: -0.002, absoluteTotal: 0.006 }, short: { total: 0.008, absoluteTotal: 0.01 } };
+  const scenario = { hours: 48, historyMs: 96 * 3_600_000 };
+  const out = projectFundingNet(cost, row, scenario, [0, 0.001]);
+  assert.equal(out.funding, 2.5);
+  assert.equal(out.fundingFees, 0.075);
+  assert.equal(out.venueFees, 1.0010000000000001);
+  assert.ok(Math.abs(out.net - (-1.176)) < 1e-12);
+  assert.equal(projectFundingNet(cost, row, scenario, [null, 0.001]).net, null);
+});

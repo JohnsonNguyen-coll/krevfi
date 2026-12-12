@@ -270,3 +270,13 @@
   .app-topbar .app-nav-link, .app-topbar .app-nav summary { font-size: .78rem; }
   .app-topbar .app-nav summary { gap: 5px; }
 }
+
+.radar-estimate-form { align-items: end; }
+.radar-estimate-form .form-field { width: 10rem; }
+.radar-net-details { min-width: 7.5rem; }
+.radar-net-details summary { cursor: pointer; white-space: nowrap; }
+.radar-net-details small { color: var(--muted); }
+.radar-net-details dl { display: grid; grid-template-columns: 1fr auto; gap: .35rem .65rem; margin: .75rem 0; }
+.radar-net-details dd { margin: 0; text-align: right; }
+.radar-fee-inputs { display: grid; gap: .5rem; margin: .75rem 0; }
+.radar-fee-inputs .form-field { min-width: 8rem; }

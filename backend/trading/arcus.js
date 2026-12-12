@@ -78,7 +78,8 @@ export function arcusAdapter(network, read = requestJson) {
     const tick = dec(row.tickSize);
     return {
       symbol, marketId: row.marketId, tick, step: dec(row.stepSize), minimum: dec(row.minOrderSize),
-      minimumNotional: row.minOrderNotional, maximum: row.maxOrderSize, ...book,
+      minimumNotional: row.minOrderNotional, maximum: row.maxOrderSize,
+      radarTakerRate: Number(row.effectiveTakerFeePpm ?? row.baseTakerFeePpm) / 1_000_000, ...book,
       priceLimit(cap, side) {
         let price = cap;
         const tiers = row.tickTiers ?? [];

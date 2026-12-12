@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { pairService, tradeAssets } from './pairs.js';
+import { createRadarCostReader } from './radarCosts.js';
 import { automationRunner, automationService } from './automation.js';
 import { qfexAdapter } from './qfex.js';
 import { lighterAdapter } from './lighter.js';
@@ -44,6 +45,7 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
   }
   if (decibelToken && network === 'mainnet') adapters.decibel = decibelAdapter(decibelToken);
   const allowed = Object.keys(adapters);
+  const readRadarCosts = createRadarCostReader(adapters);
   const orderBooks = network === 'mainnet' ? createOrderBookStreams() : undefined;
   const keys = appId && createRemoteJWKSet(new URL('https://api.privy.io/v1/apps/' + encodeURIComponent(appId) + '/jwks.json'));
   const connectionUrl = env.KREVFI_DATABASE_URL?.trim();
@@ -61,12 +63,16 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
   const runner = automationRunner(getStore, automationFor);
 
   async function tradingApi(request, response, next) {
-    const path = new URL(request.url, 'http://localhost').pathname;
+    const { pathname: path, searchParams } = new URL(request.url, 'http://localhost');
     if (!path.startsWith('/api/trading/')) return next();
     const send = (status, body) => {
       response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       response.end(JSON.stringify(body));
     };
+    if (request.method === 'GET' && path === '/api/trading/radar-costs') {
+      const { asset, long, short, capital } = Object.fromEntries(searchParams);
+      return send(200, await readRadarCosts({ asset, long, short, capital: Number(capital) }));
+    }
     if (request.method === 'GET' && path === '/api/trading/config') {
       return send(200, { configured, network, enabled: configured && enabled, venues: allowed, assetsByVenue: Object.fromEntries(allowed.map(venue => [venue, tradeAssets[venue]])) });
     }

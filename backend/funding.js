@@ -100,7 +100,8 @@ async function readCurrentRates(market, getLiveRate) {
 }
 
 function scanTotal({ events, ...row }) {
-  return { ...row, settledTotal: events.reduce((sum, event) => sum + event.rate, 0) };
+  return { ...row, settledTotal: events.reduce((sum, event) => sum + event.rate, 0),
+    absoluteSettledTotal: events.reduce((sum, event) => sum + Math.abs(event.rate), 0) };
 }
 
 export async function fundingResponse(request, response, next, getLiveRate, readDecibel) {
