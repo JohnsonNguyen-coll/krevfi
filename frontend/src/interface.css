@@ -162,16 +162,16 @@
 .trade-section-heading h2, .review-heading h2, .position-head h2, .position-head p { margin: 0; }
 .trade-section-heading h2, .review-heading h2 { font-size: 1.22rem; letter-spacing: -.035em; }
 .trade-section-heading .notice { max-width: 100%; padding: 0; font-size: .83rem; }
-.trade-mode {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 20px;
-  padding: 10px 20px 0;
+.trade-mode { padding: 16px 20px 0; }
+.trade-mode > span {
+  display: block;
   color: var(--muted);
-  font-size: .89rem;
+  font-size: .72rem;
+  font-weight: 650;
+  letter-spacing: .07em;
+  text-transform: uppercase;
 }
-.trade-mode-options { display: flex; gap: 16px; }
+.trade-mode-options { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 4px; font-size: .92rem; }
 .trade-mode-options label { position: relative; }
 .trade-mode-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .trade-mode-options label span {
