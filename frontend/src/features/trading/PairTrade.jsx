@@ -21,9 +21,9 @@ export function PairTrade({ draft, update, marketCatalog }) {
   const eligibleVenues = venues.filter(venue => assetsByVenue[venue.id]?.includes(asset));
   const long = eligibleVenues.some(venue => venue.id === draft.long) ? draft.long : '';
   const short = eligibleVenues.some(venue => venue.id === draft.short) ? draft.short : '';
-  const [slippageBps, setSlippageBps] = useState('25');
+  const [slippageBps, setSlippageBps] = useState(draft.slippageBps ?? '25');
   const [automatic, setAutomatic] = useState(false);
-  const [hold, setHold] = useState('60');
+  const [hold, setHold] = useState(draft.holdMinutes ?? '60');
   const [reopen, setReopen] = useState('15');
   const [quote, setQuote] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -103,12 +103,14 @@ export function PairTrade({ draft, update, marketCatalog }) {
           onChange={event => edit({ size: event.target.value })} /></label>
         <label className="form-field"><span>Max slippage, bps</span><input type="number" min="1" max="200" value={slippageBps}
           onChange={event => { setSlippageBps(event.target.value); setQuote(null); }} /></label>
-        {automatic && <>
-          <label className="form-field"><span>Hold time, minutes</span><input type="number" min="1" max="43200" value={hold}
-            onChange={event => { setHold(event.target.value); setQuote(null); }} /></label>
-          <label className="form-field"><span>Reopen delay, minutes</span><input type="number" min="1" max="43200" value={reopen}
+        {(automatic || draft.holdMinutes) && <label className="form-field">
+          <span>{automatic ? 'Hold time, minutes' : 'Planned hold, minutes (manual close)'}</span>
+          <input type="number" min="1" max="43200" value={hold}
+            onChange={event => { setHold(event.target.value); setQuote(null); }} />
+        </label>}
+        {automatic && <label className="form-field"><span>Reopen delay, minutes</span><input type="number" min="1" max="43200" value={reopen}
             onChange={event => { setReopen(event.target.value); setQuote(null); }} /></label>
-        </>}
+        }
       </fieldset>
         <div className="pair-grid trade-legs">
           <TradeLeg availableVenues={eligibleVenues} side="long" venue={long} exclude={short} disabled={busy} onChange={long => edit({ long })} />

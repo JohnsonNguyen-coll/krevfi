@@ -43,3 +43,15 @@ test('projects historical carry over the requested hold and deducts Bullet fundi
   assert.ok(Math.abs(out.net - (-1.176)) < 1e-12);
   assert.equal(projectFundingNet(cost, row, scenario, [null, 0.001]).net, null);
 });
+
+test('caps the matched maximum at the shallowest of all four fills', () => {
+  const long = market(0, [[100, 8]], [[101, 5], [102, 12]]);
+  const short = market(0, [[100, 9]], [[101, 10]]);
+  long.step = dec(2);
+  short.step = dec(3);
+  assert.deepEqual(estimateRadarCosts(1400, 'lighter', 'qfex', [long, short], 25).maxSize,
+    { quantity: '0', usdPerLeg: 0 });
+  const wider = estimateRadarCosts(1400, 'lighter', 'qfex', [long, short], 100);
+  assert.equal(wider.quantity, '6');
+  assert.deepEqual(wider.maxSize, { quantity: '6', usdPerLeg: 607 });
+});

@@ -1,6 +1,6 @@
 import { platformRate } from '../../frontend/src/markets.js';
-import { dec, sameQuantity, validateBook, walk } from './book.js';
-import { pairTradeAssetIds } from './pairs.js';
+import { dec, onStep, sameQuantity, validateBook, walk } from './book.js';
+import { pairTradeAssetIds, tradeAssets } from './pairs.js';
 
 // Entry-tier public schedules. A market-specific API rate takes precedence.
 const defaultTakerRates = { lighter: 0, reya: 0.0003, risex: 0.0003, decibel: 0.00045, txflow: 0.00045, qfex: 0.001 };
@@ -32,9 +32,64 @@ function roundTrip(market, size, venue) {
   };
 }
 
-export function estimateRadarCosts(capital, long, short, markets) {
+function commonStep(first, second) {
+  const places = Math.max(first.decimalPlaces(), second.decimalPlaces());
+  const scale = dec(10).pow(places);
+  const a = BigInt(first.mul(scale).toFixed(0));
+  const b = BigInt(second.mul(scale).toFixed(0));
+  let x = a;
+  let y = b;
+  while (y !== 0n) [x, y] = [y, x % y];
+  return dec((a / x * b).toString()).div(scale);
+}
+
+function roundTripCapacity(markets, slippageBps) {
+  const quantities = [];
+  const fraction = dec(slippageBps).div(10_000);
+  for (const market of markets) {
+    for (const [side, levels] of [['buy', market.asks], ['sell', market.bids]]) {
+      const cap = levels[0][0].mul(side === 'buy' ? fraction.plus(1) : dec(1).minus(fraction));
+      const priceLimit = market.priceLimit?.(cap, side) ?? cap;
+      let quantity = dec(0);
+      for (const [price, size] of levels) {
+        if (side === 'buy' ? price.gt(priceLimit) : price.lt(priceLimit)) break;
+        quantity = quantity.plus(size);
+      }
+      quantities.push(quantity);
+    }
+    if (market.maximum != null) quantities.push(dec(market.maximum));
+  }
+  const cap = quantities.reduce((a, b) => a.lt(b) ? a : b);
+  const quantity = onStep(cap, commonStep(markets[0].step, markets[1].step));
+  if (quantity.lte(0) || markets.some(market => quantity.lt(market.minimum))) return null;
+  return quantity;
+}
+
+export function estimateRadarCosts(capital, long, short, markets, slippageBps) {
   markets.forEach(market => validateBook(market));
   if (markets.some(market => market.reduceOnly)) throw new Error('A market only accepts position reductions.');
+  const capacity = slippageBps == null ? null : roundTripCapacity(markets, slippageBps);
+  let maxSize;
+  if (slippageBps != null) {
+    maxSize = { quantity: '0', usdPerLeg: 0 };
+    if (capacity) {
+      try {
+        const legs = [roundTrip(markets[0], capacity, long), roundTrip(markets[1], capacity, short)];
+        maxSize = { quantity: capacity.toFixed(), usdPerLeg: Math.max(...legs.map(leg => leg.buyNotional)) };
+      } catch {
+        return { maxSize, error: 'Order limits cannot support this pair at the selected slippage.' };
+      }
+    }
+  }
+  try {
+    return { ...estimateAtCapital(capital, long, short, markets, capacity, slippageBps), maxSize };
+  } catch (error) {
+    if (slippageBps == null) throw error;
+    return { maxSize, error: 'Current depth or order limits cannot support this size.' };
+  }
+}
+
+function estimateAtCapital(capital, long, short, markets, capacity, slippageBps) {
   const budget = dec(capital).div(2);
   const caps = markets.map(market => {
     let remaining = budget;
@@ -53,6 +108,9 @@ export function estimateRadarCosts(capital, long, short, markets) {
   // Use the depth-adjusted prices for a matched, roundable quantity within
   // each leg's capital allocation. The final four fills are priced separately.
   const size = sameQuantity(budget, { ...markets[0], asks: [[caps[0]]] }, { ...markets[1], bids: [[caps[1]]] });
+  if (slippageBps != null && (!capacity || dec(size).gt(capacity))) {
+    throw new Error('Requested size exceeds the slippage limit.');
+  }
   const legs = [roundTrip(markets[0], size, long), roundTrip(markets[1], size, short)];
   const platformFee = legs.reduce((fee, leg) => fee + (leg.buyNotional + leg.sellNotional) * platformRate, 0);
   return { quantity: size, legs, platformFee, asOf: Math.min(...markets.map(market => market.time)) };
@@ -78,15 +136,19 @@ export function createRadarCostReader(adapters) {
     return entry.promise;
   }
 
-  return async ({ asset, long, short, capital }) => {
-    if (!pairTradeAssetIds.has(asset) || long === short || !Object.hasOwn(adapters, long) || !Object.hasOwn(adapters, short)) {
+  return async ({ asset, long, short, capital, slippageBps = 25 }) => {
+    if (!pairTradeAssetIds.has(asset) || long === short || !Object.hasOwn(adapters, long) || !Object.hasOwn(adapters, short)
+        || ![long, short].every(venue => tradeAssets[venue]?.includes(asset))) {
       return { error: 'Order-book data is unavailable for this pair.' };
     }
     if (!Number.isFinite(capital) || capital < 2 || capital > 200_000) return { error: 'Enter total capital from $2 to $200,000.' };
+    if (!Number.isInteger(slippageBps) || slippageBps < 1 || slippageBps > 200) {
+      return { error: 'Enter a slippage limit from 1 to 200 bps.' };
+    }
     let markets;
     try { markets = await Promise.all([readMarket(long, asset), readMarket(short, asset)]); }
     catch { return { error: 'Order-book data is unavailable for this pair.' }; }
-    try { return estimateRadarCosts(capital, long, short, markets); }
+    try { return estimateRadarCosts(capital, long, short, markets, slippageBps); }
     catch { return { error: 'Current depth or order limits cannot support this size.' }; }
   };
 }

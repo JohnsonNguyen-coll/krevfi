@@ -26,9 +26,11 @@ export function Terminal() {
       window.removeEventListener(appNavigationEvent, navigate);
     };
   }, []);
-  function create(row) {
+  function create(row, estimate) {
     setDraft(previous => row ? {
       ...previous, asset: row.asset, long: row.long.venue, short: row.short.venue, spread: row.spread, apr: row.apr,
+      ...(estimate && { size: String(estimate.capital / 2), holdMinutes: String(estimate.hours * 60),
+        slippageBps: String(estimate.slippageBps) }),
       pairKey: row.long.venue + ':' + row.short.venue + ':' + row.asset,
     } : { ...previous, asset: asset || previous.asset, long: '', short: '', spread: null, apr: null, pairKey: null });
     navigateApp('trade');

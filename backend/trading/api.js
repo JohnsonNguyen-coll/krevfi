@@ -70,8 +70,18 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
       response.end(JSON.stringify(body));
     };
     if (request.method === 'GET' && path === '/api/trading/radar-costs') {
-      const { asset, long, short, capital } = Object.fromEntries(searchParams);
-      return send(200, await readRadarCosts({ asset, long, short, capital: Number(capital) }));
+      const { asset, long, short, capital, slippageBps = '25', pairs } = Object.fromEntries(searchParams);
+      const options = { asset, capital: Number(capital), slippageBps: Number(slippageBps) };
+      if (!pairs) return send(200, await readRadarCosts({ ...options, long, short }));
+      const keys = [...new Set(pairs.split(','))];
+      if (keys.length > 45 || keys.some(key => !/^[a-z]+:[a-z]+$/.test(key))) {
+        return send(400, { error: 'Choose valid venue pairs.' });
+      }
+      const estimates = await Promise.all(keys.map(async key => {
+        const [long, short] = key.split(':');
+        return [key, await readRadarCosts({ ...options, long, short })];
+      }));
+      return send(200, { estimates });
     }
     if (request.method === 'GET' && path === '/api/trading/config') {
       return send(200, { configured, network, enabled: configured && enabled, venues: allowed, assetsByVenue: Object.fromEntries(allowed.map(venue => [venue, tradeAssets[venue]])) });
