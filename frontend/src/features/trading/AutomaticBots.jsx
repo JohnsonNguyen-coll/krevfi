@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { venueName } from '../../markets.js';
+import { Asset, Venue } from '../../components/MarketIdentity.jsx';
 import { useTrading } from './TradingSession.jsx';
 
 const labels = { opening: 'Opening', holding: 'Holding', closing: 'Closing', waiting: 'Waiting to reopen', paused: 'Paused', stopped: 'Stopped' };
@@ -46,20 +46,26 @@ export function AutomaticBots() {
   }
 
   if (!bots.length) return null;
-  return <section className="terminal-panel position-card">
-    <div className="toolbar position-head"><h2>Automatic bots</h2></div>
-    {bots.map(bot => <div className="leg" key={bot.id}>
-      <div className="toolbar">
-        <strong>{bot.asset} · Long {venueName(bot.long)} · Short {venueName(bot.short)}</strong>
-        <span>{labels[bot.status]}</span>
+  return <section className="terminal-panel positions-bots" aria-labelledby="positions-bots-title">
+    <header className="position-head"><h2 id="positions-bots-title">Automatic bots</h2></header>
+    {bots.map(bot => <article className="positions-bot" key={bot.id}>
+      <div className="positions-bot-pair">
+        <h3><Asset id={bot.asset} /></h3>
+        <span className="positions-bot-venue"><span className="positive">Long</span> <Venue id={bot.long} /></span>
+        <span className="positions-bot-venue"><span className="negative">Short</span> <Venue id={bot.short} /></span>
+      </div>
+      <div className="positions-bot-actions">
+        <span className={'position-status ' + (bot.status === 'holding' ? 'positive' : bot.status === 'paused' ? 'negative' : '')}>
+          {labels[bot.status] ?? bot.status}
+        </span>
         {bot.nextAt != null && <button className="button secondary compact" disabled={Boolean(busy)}
           onClick={() => stop(bot.id)}>{busy === bot.id ? 'Stopping…' : 'Stop bot'}</button>}
       </div>
-      {(bot.status === 'holding' || bot.status === 'waiting') &&
-        <p className="notice">{bot.status === 'holding' ? 'Wind Down at ' : 'Next opening at '}{new Date(bot.nextAt).toLocaleString()}</p>}
-      {bot.note && <p className="notice">{bot.note}</p>}
-      {bot.status === 'stopped' && <p className="notice">Any open position can be closed from its position card.</p>}
-    </div>)}
+      {(bot.status === 'holding' || bot.status === 'waiting') && bot.nextAt != null &&
+        <p>{bot.status === 'holding' ? 'Wind Down at ' : 'Next opening at '}{new Date(bot.nextAt).toLocaleString()}</p>}
+      {bot.note && <p>{bot.note}</p>}
+      {bot.status === 'stopped' && <p>Any open position can be closed from its position card.</p>}
+    </article>)}
     {error && <p role="alert" className="notice">{error}</p>}
   </section>;
 }
