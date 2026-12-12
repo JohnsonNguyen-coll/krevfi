@@ -76,7 +76,7 @@ export function VenueConnection({ venue }) {
       <button className="button secondary compact" disabled={busy} onClick={disconnect}>Disconnect</button></div>
       : <div className="venue-connection-reveal" aria-label={schema.credential}>
         {venue === 'reya' ? <ReyaConnection /> : <form className="connection-form" autoComplete="off" onSubmit={submit}>
-      <p className="notice">{schema.help}</p>
+      <p className="venue-connection-note">{schema.help}</p>
       {schema.fields.map(([name, label, type = 'text', defaultValue]) => <label className="form-field" key={name}>
         <span>{label}</span><input required type={type} name={name} defaultValue={defaultValue}
           autoCapitalize="none" spellCheck={false} autoComplete={type === 'password' ? 'new-password' : 'off'} />

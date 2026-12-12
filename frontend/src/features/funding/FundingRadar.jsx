@@ -4,7 +4,7 @@ import { compareFunding, day, fundingAssets, fundingVenues, localInput, money, p
 import { AssetSelect } from '../../components/AssetSelect.jsx';
 import { VenueSelect } from '../../components/VenueSelect.jsx';
 import { pageCount, Pagination } from '../../components/Pagination.jsx';
-import { FundingEstimateForm, FundingNetEstimate, netEstimate, radarPairKey, useRadarCosts } from './FundingNetEstimate.jsx';
+import { FundingEstimateForm, FundingNetDialog, FundingNetEstimate, netEstimate, radarPairKey, useRadarCosts } from './FundingNetEstimate.jsx';
 import { FundingChartDialog } from './FundingChart.jsx';
 import { CurrentFundingRates } from './CurrentFundingRates.jsx';
 import { rollingRange, useFundingRates } from './useFundingRates.js';
@@ -23,6 +23,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
   const [venue, setVenue] = useState('');
   const [formError, setFormError] = useState('');
   const [chartPair, setChartPair] = useState(null);
+  const [netPair, setNetPair] = useState(null);
   const [page, setPage] = useState(0);
   const [estimate, setEstimate] = useState(null);
   const [sortNet, setSortNet] = useState(false);
@@ -90,6 +91,8 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
     if (second == null) return -1;
     return second - first;
   }) : rows;
+  const netRow = rows.find(row => rowKey(row) === netPair);
+  const netBreakdown = netRow && estimates.get(netPair);
   const current = Math.min(page, pageCount(rows.length, pageSize) - 1);
   const visible = ranked.slice(current * pageSize, (current + 1) * pageSize);
 
@@ -104,7 +107,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
         }}>Historical APR</button>
         <button className="chip" aria-pressed={currentRates} onClick={() => { setCurrentRates(true); setChartPair(null); }}>Current rates</button>
       </div>
-      <div className="toolbar">
+      <div className="toolbar radar-controls">
         {!currentRates && <div className="periods" aria-label="Funding date range">
           {presetRanges.map(option => <button key={option.label} className="chip" aria-pressed={period === option.label} onClick={() => chooseRange(option)}>{option.label}</button>)}
           <button className="chip" aria-pressed={period === 'Custom'} onClick={() => {
@@ -116,14 +119,20 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
             setChartPair(null);
           }}>Custom</button>
         </div>}
-        <VenueSelect filter availableVenues={currentRates ? undefined : fundingVenues} value={venue} onChange={value => { setVenue(value); setPage(0); setChartPair(null); }} />
-        <AssetSelect className="radar-asset" marketCatalog={radarAssets} value={filteredAsset} includeAll={!currentRates} allLabel="Featured assets"
-          onChange={value => {
-            if (currentRates) setCurrentAsset(value);
-            else setAsset(value);
-            setPage(0);
-            setChartPair(null);
-          }} />
+        <div className="radar-filters" role="group" aria-label="Market filters">
+          <div className="form-field"><span>Venue</span>
+            <VenueSelect filter availableVenues={currentRates ? undefined : fundingVenues} value={venue} onChange={value => { setVenue(value); setPage(0); setChartPair(null); }} />
+          </div>
+          <div className="form-field"><span>Asset</span>
+            <AssetSelect marketCatalog={radarAssets} value={filteredAsset} includeAll={!currentRates} allLabel="Featured assets"
+              onChange={value => {
+                if (currentRates) setCurrentAsset(value);
+                else setAsset(value);
+                setPage(0);
+                setChartPair(null);
+              }} />
+          </div>
+        </div>
       </div>
       {currentRates ? <CurrentFundingRates result={result} error={error} asset={filteredAsset} venue={venue} marketCatalog={marketCatalog} /> : <>
         {period === 'Custom' && <form className="custom-range" onSubmit={applyRange}>
@@ -137,8 +146,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
           setSortNet(true);
           setPage(0);
         }} />
-        <p className="table-meta">{new Date(displayedRange.start).toLocaleString()} – {new Date(displayedRange.end).toLocaleString()}</p>
-        {allAssets && scan?.total != null && <div className="toolbar">
+        {allAssets && scan?.total != null && <div className="toolbar radar-results">
           <p className="table-meta">{scan.scanned} of {scan.total} featured assets checked · {rows.length} pairs</p>
           {(scan.complete || error) && <button type="button" className="chip"
             onClick={() => { setScanRefresh(value => value + 1); setPage(0); setChartPair(null); }}>Refresh results</button>}
@@ -153,10 +161,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
             <td title={row.short.symbol}><Venue id={row.short.venue} /></td><td className={'number ' + valueTone(row.short.total)}>{percent(row.short.total, 4)}</td>
             <td className={'number ' + valueTone(row.spread)}>{percent(row.spread, 4)}</td><td className={'number ' + valueTone(row.apr)}>{percent(row.apr)}</td>
             <td><FundingNetEstimate cost={costs?.get(rowKey(row))} scenario={scenario}
-              estimate={estimates.get(rowKey(row))} feeOverrides={feeOverrides[rowKey(row)]}
-              onFeeChange={(id, value) => setFeeOverrides(previous => ({
-                ...previous, [rowKey(row)]: { ...previous[rowKey(row)], [id]: value },
-              }))} /></td>
+              estimate={estimates.get(rowKey(row))} pair={row} onOpen={() => setNetPair(rowKey(row))} /></td>
             <td className="number" title={scenario ? 'Snapshot limit across all four fills at ' + scenario.slippageBps + ' bps' : undefined}>
               {costs?.get(rowKey(row))?.maxSize ? money(costs.get(rowKey(row)).maxSize.usdPerLeg) : '—'}
             </td>
@@ -164,6 +169,11 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
         </table></div> : <p className="notice" role="status">{error || (allAssets && !scan?.complete ? 'Scanning settled funding…' : result ? 'No comparable pair with complete settlement data for this selection.' : 'Fetching settled funding…')}</p>}
         <Pagination page={current} size={pageSize} total={rows.length} label="Funding pairs"
           setPage={next => { setPage(next); setChartPair(null); }} />
+        {active && netBreakdown && <FundingNetDialog pair={netRow} cost={costs.get(netPair)} scenario={scenario}
+          estimate={netBreakdown} feeOverrides={feeOverrides[netPair]} onClose={() => setNetPair(null)}
+          onFeeChange={(id, value) => setFeeOverrides(previous => ({
+            ...previous, [netPair]: { ...previous[netPair], [id]: value },
+          }))} />}
         {active && chartRow && <FundingChartDialog pair={chartRow} row={chartMarket}
           start={displayedRange.start} end={displayedRange.end} onClose={() => setChartPair(null)}
           error={chartError || (chartData && 'This pair’s detailed history is unavailable for the selected range.')} />}

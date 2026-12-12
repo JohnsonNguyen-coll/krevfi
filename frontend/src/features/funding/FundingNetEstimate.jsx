@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
-import { money, percent, valueTone } from '../../markets.js';
+import { money, percent, valueTone, venueName } from '../../markets.js';
 import { projectFundingNet } from './projectFundingNet.js';
 import { Venue } from '../../components/MarketIdentity.jsx';
+import { Modal } from '../../components/Modal.jsx';
 
 export function FundingEstimateForm({ onEstimate }) {
   const [capital, setCapital] = useState('1000');
   const [hours, setHours] = useState('168');
   const [slippage, setSlippage] = useState('25');
-  return <>
-    <form className="toolbar radar-estimate-form" onSubmit={event => {
+  return <form className="toolbar radar-estimate-form" onSubmit={event => {
       event.preventDefault();
       onEstimate({ capital: Number(capital), hours: Number(hours), slippageBps: Number(slippage) });
     }}>
@@ -18,14 +18,11 @@ export function FundingEstimateForm({ onEstimate }) {
       <label className="form-field"><span>Hold time (hours)</span>
         <input type="number" required min="1" max="720" step="1" value={hours} onChange={event => setHours(event.target.value)} />
       </label>
-      <label className="form-field"><span>Max slippage per fill (bps)</span>
+      <label className="form-field"><span title="Applied separately to each fill">Max slippage (bps)</span>
         <input type="number" required min="1" max="200" step="1" value={slippage} onChange={event => setSlippage(event.target.value)} />
       </label>
       <button type="submit" className="button compact">Estimate net profit</button>
-    </form>
-    <p className="panel-note">Capital is split equally at 1× before fees. Funding uses the average in the selected historical range.
-      All four fills are modeled as taker orders using the current books. The estimate assumes unchanged prices and depth at exit. Taker rates can be edited for your account.</p>
-  </>;
+    </form>;
 }
 
 export function radarPairKey(row) {
@@ -75,34 +72,52 @@ export function netEstimate(cost, row, scenario, feeOverrides) {
   return projectFundingNet(cost, row, scenario, rates);
 }
 
-export function FundingNetEstimate({ cost, scenario, estimate, feeOverrides, onFeeChange }) {
+function NetValue({ net, capital }) {
+  return net == null ? <>Enter taker fees</> : <>{money(net)} <small>{percent(net / capital)}</small></>;
+}
+
+export function FundingNetEstimate({ cost, scenario, estimate, pair, onOpen }) {
   if (!scenario) return <span className="muted">—</span>;
   if (!cost) return <span className="muted">Estimating…</span>;
   if (cost.error) return <span className="muted">{cost.error}</span>;
 
+  const net = estimate.net;
+  const context = pair.asset + ' · ' + venueName(pair.long.venue) + ' / ' + venueName(pair.short.venue);
+  return <button type="button" aria-haspopup="dialog" onClick={onOpen}
+    aria-label={(net == null ? 'Enter taker fees' : 'Breakdown for ' + money(net) + ' estimated net profit') + ' · ' + context}
+    className={'radar-net-trigger ' + (net == null ? 'muted' : 'number ' + valueTone(net))}>
+    <NetValue net={net} capital={scenario.capital} />
+  </button>;
+}
+
+export function FundingNetDialog({ cost, scenario, estimate, pair, feeOverrides, onFeeChange, onClose }) {
   const { funding, fundingFees, spread, slippage, venueFees, net, entryGap } = estimate;
 
-  return <details className="radar-net-details">
-    <summary className={net == null ? 'muted' : 'number ' + valueTone(net)}>
-      {net == null ? 'Enter taker fees' : <>{money(net)} <small>{percent(net / scenario.capital)}</small></>}
-    </summary>
-    <dl>
-      <dt>Funding</dt><dd>{money(funding)}</dd>
-      {fundingFees > 0 && <><dt>Funding fees</dt><dd>{money(fundingFees)}</dd></>}
-      <dt>Venue fees · four fills</dt><dd>{venueFees == null ? '—' : money(venueFees)}</dd>
-      <dt>Bid–ask spread</dt><dd>{money(spread)}</dd>
-      <dt>Depth slippage</dt><dd>{money(slippage)}</dd>
-      <dt>Krevfi fee · four fills</dt><dd>{money(cost.platformFee)}</dd>
-    </dl>
-    <div className="radar-fee-inputs">
-      {cost.legs.map(leg => <label className="form-field" key={leg.venue}>
-        <span><Venue id={leg.venue} /> taker bps</span>
-        <input type="number" min="0" max="100" step="0.01"
-          placeholder={leg.takerRate == null ? 'Enter fee' : String(Number((leg.takerRate * 10_000).toFixed(4)))}
-          value={feeOverrides?.[leg.venue] ?? ''}
-          onChange={event => onFeeChange(leg.venue, event.target.value)} />
-      </label>)}
+  return <Modal className="radar-net-dialog" title={pair.asset + ' profit breakdown'}
+    subtitle={venueName(pair.long.venue) + ' long · ' + venueName(pair.short.venue) + ' short'} onClose={onClose}>
+    <div className="radar-net-body">
+      <div className="radar-net-total">
+        <span>Est. net profit</span>
+        <strong className={net == null ? 'muted' : 'number ' + valueTone(net)}><NetValue net={net} capital={scenario.capital} /></strong>
+      </div>
+      <dl>
+        <dt>Funding</dt><dd>{money(funding)}</dd>
+        {fundingFees > 0 && <><dt>Funding fees</dt><dd>{money(fundingFees)}</dd></>}
+        <dt>Venue fees · four fills</dt><dd>{venueFees == null ? '—' : money(venueFees)}</dd>
+        <dt>Bid–ask spread</dt><dd>{money(spread)}</dd>
+        <dt>Depth slippage</dt><dd>{money(slippage)}</dd>
+        <dt>Krevfi fee · four fills</dt><dd>{money(cost.platformFee)}</dd>
+      </dl>
+      <div className="radar-fee-inputs">
+        {cost.legs.map(leg => <label className="form-field" key={leg.venue}>
+          <span><Venue id={leg.venue} /> taker bps</span>
+          <input type="number" min="0" max="100" step="0.01"
+            placeholder={leg.takerRate == null ? 'Enter fee' : String(Number((leg.takerRate * 10_000).toFixed(4)))}
+            value={feeOverrides?.[leg.venue] ?? ''}
+            onChange={event => onFeeChange(leg.venue, event.target.value)} />
+        </label>)}
+      </div>
+      <small>Entry price gap {money(entryGap)} · Book snapshot {new Date(cost.asOf).toLocaleTimeString()} · {scenario.hours}h hold</small>
     </div>
-    <small>Entry price gap {money(entryGap)} · Book snapshot {new Date(cost.asOf).toLocaleTimeString()} · {scenario.hours}h hold</small>
-  </details>;
+  </Modal>;
 }

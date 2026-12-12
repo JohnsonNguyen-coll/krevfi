@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { Modal } from '../../components/Modal.jsx';
 import { venueName } from '../../markets.js';
 
 export function FundingChart({ row, start, end }) {
@@ -24,28 +24,9 @@ export function FundingChart({ row, start, end }) {
 }
 
 export function FundingChartDialog({ pair, row, start, end, error, onClose }) {
-  const dialog = useRef(null);
-  const titleId = useId();
-
-  useEffect(() => {
-    const element = dialog.current;
-    element.showModal();
-    return () => element.close();
-  }, []);
-
-  return <dialog className="funding-chart-dialog" ref={dialog} aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); onClose(); }}
-    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="funding-chart-dialog-body">
-      <header>
-        <div>
-          <h2 id={titleId}>{pair.asset} funding history</h2>
-          <p>{venueName(pair.long.venue)} long · {venueName(pair.short.venue)} short</p>
-        </div>
-        <button className="button secondary compact" type="button" autoFocus onClick={onClose}>Close</button>
-      </header>
-      {row ? <FundingChart row={row} start={start} end={end} />
-        : <p className="notice" role="status">{error || 'Loading pair chart…'}</p>}
-    </div>
-  </dialog>;
+  return <Modal className="funding-chart-dialog" title={pair.asset + ' funding history'}
+    subtitle={venueName(pair.long.venue) + ' long · ' + venueName(pair.short.venue) + ' short'} onClose={onClose}>
+    {row ? <FundingChart row={row} start={start} end={end} />
+      : <p className="notice" role="status">{error || 'Loading pair chart…'}</p>}
+  </Modal>;
 }

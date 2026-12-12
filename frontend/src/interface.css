@@ -124,7 +124,14 @@
 }
 .asset img { flex: none; }
 .radar-views { gap: 8px; padding-block: 10px; }
-.radar-asset { width: min(310px, 100%); margin-left: auto; }
+.radar-controls { align-items: end; gap: 12px 22px; }
+.radar-controls .periods { min-height: 42px; align-items: center; }
+.radar-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: 10px;
+  width: min(100%, 385px);
+}
 
 .pagination {
   display: flex;
@@ -194,9 +201,6 @@
 
 @media (max-width: 950px) {
   .trade-layout { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 760px) {
-  .radar-asset { width: 100%; margin-left: 0; }
 }
 @media (max-width: 480px) {
   .trade-parameters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -271,18 +275,59 @@
   .app-topbar .app-nav summary { gap: 5px; }
 }
 
-.radar-estimate-form { align-items: end; }
-.radar-estimate-form .form-field { width: 10rem; }
-.radar-net-details { min-width: 7.5rem; }
-.radar-net-details summary { cursor: pointer; white-space: nowrap; }
-.radar-net-details small { color: var(--muted); }
-.radar-net-details dl { display: grid; grid-template-columns: 1fr auto; gap: .35rem .65rem; margin: .75rem 0; }
-.radar-net-details dd { margin: 0; text-align: right; }
-.radar-fee-inputs { display: grid; gap: .5rem; margin: .75rem 0; }
-.radar-fee-inputs .form-field { min-width: 8rem; }
+.radar-estimate-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 10rem)) max-content;
+  align-items: end;
+}
+.radar-estimate-form input { width: 100%; min-height: 42px; }
+.radar-estimate-form .button { min-height: 42px; }
+.radar-results { padding-block: 8px; }
+.radar-results .table-meta { padding: 0; }
+.radar-net-trigger {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  padding: 4px 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.radar-net-trigger:hover { border-color: var(--line); background: #ffffff08; }
+.radar-net-trigger small, .radar-net-total small { color: var(--muted); }
+.radar-net-body { padding: 0 clamp(16px, 4vw, 28px) clamp(16px, 4vw, 28px); }
+.radar-net-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+}
+.radar-net-total strong { font-size: 1.1rem; }
+.radar-net-body dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .55rem 1rem;
+  margin: 16px 0;
+  font-size: .9rem;
+}
+.radar-net-body dt, .radar-net-body > small { color: var(--muted); }
+.radar-net-body dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.radar-fee-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 16px 0 12px; }
+.radar-fee-inputs input { width: 100%; }
 
-.venue-connection-reveal, .funding-chart-dialog[open] {
-  animation: panel-reveal 180ms ease-out both;
+@media (max-width: 650px) {
+  .radar-estimate-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 360px) {
+  .radar-estimate-form .button { grid-column: 1 / -1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .venue-connection-reveal, .app-dialog[open] { animation: panel-reveal 180ms ease-out both; }
 }
 
 @keyframes panel-reveal {
@@ -290,7 +335,7 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-.funding-chart-dialog {
+.app-dialog {
   padding: 0;
   width: min(760px, calc(100% - 32px));
   max-height: calc(100dvh - 32px);
@@ -299,16 +344,20 @@
   background: #191618;
   color: var(--ink);
 }
-.funding-chart-dialog::backdrop { background: rgb(9 8 10 / 75%); }
-.funding-chart-dialog header {
+.app-dialog::backdrop { background: rgb(9 8 10 / 75%); }
+.app-dialog header {
   display: flex;
   align-items: start;
   justify-content: space-between;
   gap: 16px;
   padding: clamp(16px, 4vw, 28px);
 }
-.funding-chart-dialog header h2 { margin: 0; }
-.funding-chart-dialog header p { margin: 6px 0 0; color: var(--muted); }
+.app-dialog header h2 { margin: 0; }
+.app-dialog header p { margin: 6px 0 0; color: var(--muted); }
 .funding-chart-dialog .notice { margin: 16px; }
 .funding-chart-dialog .real-chart svg { max-height: 260px; }
-body:has(.funding-chart-dialog[open]) { overflow: hidden; }
+body:has(.app-dialog[open]) { overflow: hidden; }
+
+.radar-net-dialog { width: min(480px, calc(100% - 32px)); }
+.venue-connection-reveal .connection-form { margin-top: 0; }
+.connection-form .venue-connection-note { line-height: 1.5; }
