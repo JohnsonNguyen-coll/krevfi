@@ -16,10 +16,27 @@ function walletAddress(value) {
   return value.toLowerCase();
 }
 
-export async function readReyaPerpAccounts(wallet) {
-  const accounts = await requestJson(host, '/v2/wallet/' + wallet + '/accounts');
-  if (!Array.isArray(accounts)) throw new Error('Reya accounts are unavailable.');
-  return accounts.filter(row => Number.isSafeInteger(row.accountId) && row.accountId > 0
+export class ReyaAccountsUnavailable extends Error {
+  constructor(cause) {
+    super('Could not load Reya accounts. Try again shortly.', { cause });
+  }
+}
+
+export async function readReyaPerpAccounts(wallet, request = fetch) {
+  const address = walletAddress(wallet);
+  let response;
+  let accounts;
+  try {
+    response = await request(new URL('/v2/wallet/' + address + '/accounts', host), {
+      headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(9_000),
+    });
+    accounts = await response.json();
+  } catch (error) {
+    throw new ReyaAccountsUnavailable(error);
+  }
+  if (response.status === 400 && accounts?.error === 'NO_ACCOUNTS_FOUND_ERROR') return [];
+  if (!response.ok || !Array.isArray(accounts)) throw new ReyaAccountsUnavailable();
+  return accounts.filter(row => Number.isSafeInteger(row?.accountId) && row.accountId > 0
     && ['MAINPERP', 'SUBPERP', 'AGENTPERP'].includes(row.type))
     .map(row => ({ id: String(row.accountId), name: row.name, type: row.type }));
 }

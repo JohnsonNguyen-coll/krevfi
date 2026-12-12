@@ -3,10 +3,20 @@ import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { reyaPermissionTypedData } from '../../frontend/src/features/trading/reyaPermission.js';
-import { createReyaSetup } from './reyaSetup.js';
+import { createReyaSetup, readReyaPerpAccounts, ReyaAccountsUnavailable } from './reyaSetup.js';
 import { tradingStore } from './store.js';
 
 const owner = 'did:privy:reya-test';
+
+test('Reya treats only the documented no-accounts response as an empty wallet', async () => {
+  const { address } = privateKeyToAccount(generatePrivateKey());
+  const read = (body, status) => readReyaPerpAccounts(address, async () => Response.json(body, { status }));
+  assert.deepEqual(await read({ error: 'NO_ACCOUNTS_FOUND_ERROR' }, 400), []);
+  assert.deepEqual(await read([{ accountId: 42, type: 'MAINPERP' }, { accountId: 43, type: 'SPOT' }], 200),
+    [{ id: '42', name: undefined, type: 'MAINPERP' }]);
+  await assert.rejects(read({ error: 'OTHER_ERROR' }, 400), ReyaAccountsUnavailable);
+  await assert.rejects(read({ error: 'NO_ACCOUNTS_FOUND_ERROR' }, 503), ReyaAccountsUnavailable);
+});
 
 function fixture() {
   const store = tradingStore(':memory:', randomBytes(32), 'mainnet');

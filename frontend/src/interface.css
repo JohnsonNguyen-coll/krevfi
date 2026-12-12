@@ -527,3 +527,4 @@ body:has(.app-dialog[open]) { overflow: hidden; }
 .radar-net-dialog { width: min(480px, calc(100% - 32px)); }
 .venue-connection-reveal .connection-form { margin-top: 0; }
 .connection-form .venue-connection-note { line-height: 1.5; }
+.connection-form .venue-connection-note a { color: var(--accent); text-decoration: underline; }

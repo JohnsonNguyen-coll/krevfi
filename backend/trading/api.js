@@ -7,7 +7,7 @@ import { qfexAdapter } from './qfex.js';
 import { lighterAdapter } from './lighter.js';
 import { decibelAdapter } from './decibel.js';
 import { reyaAdapter } from './reya.js';
-import { createReyaSetup } from './reyaSetup.js';
+import { createReyaSetup, ReyaAccountsUnavailable } from './reyaSetup.js';
 import { bulletAdapter } from './bullet.js';
 import { ondoAdapter } from './ondo.js';
 import { arcusAdapter } from './arcus.js';
@@ -118,6 +118,7 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
       const handled = await storage.withOwner(owner, store => mutate(store, owner, path, input, send));
       if (!handled) return send(409, { error: 'A trading request is already in progress.' });
     } catch (error) {
+      if (error instanceof ReyaAccountsUnavailable && !response.headersSent) return send(503, { error: error.message });
       const storageError = error?.code && /^(?:[0-9A-Z]{5}|E[A-Z]+|ERR_.*)$/.test(error.code);
       const message = error instanceof SyntaxError || !(error instanceof Error) || storageError ||
         /SQLITE|constraint|JSON|DecimalError|Unexpected|decrypt|upstream|timeout exceeded/i.test(error.message)

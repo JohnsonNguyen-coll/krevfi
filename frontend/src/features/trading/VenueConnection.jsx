@@ -70,12 +70,12 @@ export function VenueConnection({ venue }) {
       <button className="button secondary compact" disabled={busy} onClick={disconnect}>Disconnect</button></div>
       : <div className="venue-connection-reveal">
         {venue === 'reya' ? <ReyaConnection /> : <form className="connection-form" autoComplete="off" onSubmit={submit}>
-      <p className="venue-connection-note">{schema.help}</p>
       {schema.fields.map(([name, label, type = 'text', defaultValue]) => <label className="form-field" key={name}>
         <span>{label}</span><input required type={type} name={name} defaultValue={defaultValue}
           autoCapitalize="none" spellCheck={false} autoComplete={type === 'password' ? 'new-password' : 'off'} />
       </label>)}
       <button className="button compact" disabled={busy}>{busy ? 'Verifying…' : 'Verify & connect'}</button>
+      <p className="venue-connection-note">{schema.help}</p>
     </form>}
       </div>}
     {error && <p className="notice" role="alert">{error}</p>}

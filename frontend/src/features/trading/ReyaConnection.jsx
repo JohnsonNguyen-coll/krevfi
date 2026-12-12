@@ -15,7 +15,8 @@ export function ReyaConnection() {
   const [selectedWallet, setSelectedWallet] = useState('');
   const wallet = ethereumWallets.find(item => item.address === selectedWallet) ?? ethereumWallets[0];
   const ownerWallet = wallet?.address;
-  const [list, setList] = useState(null);
+  const [lookup, setLookup] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [accountId, setAccountId] = useState('');
   const [step, setStep] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,16 +29,22 @@ export function ReyaConnection() {
     if (!ownerWallet) return;
     let active = true;
     setAccountId('');
-    setList(null);
     setError('');
     setStep('');
     request('reya-accounts', { ownerWallet }).then(data => {
-      if (active) setList({ ownerWallet, accounts: data.accounts });
-    }).catch(failure => { if (active) setError(failure.message); });
+      if (!Array.isArray(data?.accounts)) throw new Error('Could not load Reya accounts. Try again shortly.');
+      if (active) setLookup({ ownerWallet, attempt, request, accounts: data.accounts });
+    }).catch(failure => {
+      if (active) setLookup({ ownerWallet, attempt, request, error: failure.message });
+    });
     return () => { active = false; };
-  }, [ownerWallet, request]);
+  }, [ownerWallet, request, attempt]);
 
-  const accounts = list?.ownerWallet === ownerWallet ? list.accounts : null;
+  const accountLookup = lookup && lookup.ownerWallet === ownerWallet && lookup.attempt === attempt
+    && lookup.request === request ? lookup : null;
+  const accounts = accountLookup?.accounts;
+  const accountPlaceholder = !accountLookup ? 'Finding Reya accounts…'
+    : accountLookup.error ? 'Could not load accounts' : accounts.length ? 'Choose account' : 'No Reya perp accounts';
   const selectedAccount = accounts?.find(account => account.id === accountId) ?? (accounts?.length === 1 ? accounts[0] : null);
 
   async function authorize(event) {
@@ -100,16 +107,21 @@ export function ReyaConnection() {
         onClick={() => connectWallet({ walletChainType: 'ethereum-only' })}>Connect another wallet</button>
     </div>
     <div className="form-field"><span>Reya perp account</span>
-      <SearchSelect label="Reya perp accounts" placeholder={accounts ? 'Choose account' : 'Finding Reya accounts…'}
+      <SearchSelect label="Reya perp accounts" placeholder={accountPlaceholder}
         options={(accounts ?? []).map(account => ({ id: account.id, name: (account.name || account.type) + ' · ' + account.id }))}
         value={selectedAccount?.id ?? ''} onChange={setAccountId} disabled={busy || !accounts?.length} renderOption={option => option.name} />
     </div>
-    {accounts?.length === 0 && <p className="notice">This wallet has no Reya perp accounts.</p>}
-    <p className="venue-connection-note">Reya grants the signer trading access to the perp accounts owned by this wallet. Krevfi uses the account you select.</p>
-    <button className="button compact" type="submit" disabled={!selectedAccount || busy}>
-      {busy ? 'Connecting…' : step ? 'Check Reya connection' : 'Sign & connect'}
-    </button>
-    {step && <p className="notice" role="status">{step}</p>}
-    {error && <p className="notice" role="alert">{error}</p>}
+    {accountLookup?.error && <p className="venue-connection-note" role="alert">{accountLookup.error}</p>}
+    {accounts?.length === 0 && <p className="venue-connection-note" role="status">
+      This wallet has no Reya perp account. Choose another wallet or <a href="https://app.reya.xyz/" target="_blank" rel="noreferrer">open Reya</a> to create one.
+    </p>}
+    {accountLookup?.error || accounts?.length === 0
+      ? <button className="button secondary compact" type="button" onClick={() => setAttempt(value => value + 1)}>Retry account lookup</button>
+      : <button className="button compact" type="submit" disabled={!selectedAccount || busy}>
+        {busy ? 'Connecting…' : step ? 'Check Reya connection' : 'Sign & connect'}
+      </button>}
+    {selectedAccount && <p className="venue-connection-note">Approve trading permission in your wallet for the Reya signer.</p>}
+    {step && <p className="venue-connection-note" role="status">{step}</p>}
+    {error && <p className="venue-connection-note" role="alert">{error}</p>}
   </form>;
 }
