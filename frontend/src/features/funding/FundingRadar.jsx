@@ -114,6 +114,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
           {(scan.complete || error) && <button type="button" className="chip"
             onClick={() => { setScanRefresh(value => value + 1); setPage(0); setChartPair(null); }}>Refresh results</button>}
         </div>}
+        {result?.decibelPending && <p className="table-meta" role="status">Syncing Decibel funding from Aptos…</p>}
         {rows.length > 0 ? <div className="table-scroll"><table className="radar-table">
           <thead><tr><th>Asset</th><th>Long venue</th><th>Long funding</th><th>Short venue</th><th>Short funding</th><th>Funding gap</th><th>Historical APR</th><th>Action</th></tr></thead>
           <tbody>{visible.map(row => <tr key={rowKey(row)}><td><Asset id={row.asset} data={marketCatalog.get(row.asset)} full /></td>
@@ -128,7 +129,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
         {chartRow && !chartMarket && <p className="notice" role="status">{chartError ||
           (chartData ? 'This pair’s detailed history is no longer available for the selected range.' : 'Loading pair chart…')}</p>}
         {rows.length > 0 && error && <p className="notice" role="status">Refresh failed. Showing the last available results.</p>}
-        <p className="panel-note">Historical APR is annualized on one leg’s notional. Results use historical funding and exclude trading costs. Reya funding is measured against each hour’s opening price.</p>
+        <p className="panel-note">Historical APR is annualized on one leg’s notional. Results use historical funding and exclude trading costs. Reya and Decibel accrued funding are normalized by the price near the start of each hour.</p>
       </>}
     </section>
   </>;

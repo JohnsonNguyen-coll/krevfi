@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import sirv from 'sirv';
 import { loadEnv } from 'vite';
+import { createDecibelHistory } from './fundingDecibelHistory.js';
 import { fundingResponse } from './funding.js';
 import { registerFundingStream } from './fundingStream.js';
 import { createTradingApi } from './trading/api.js';
@@ -18,6 +19,7 @@ export function createProductionServer(config, pool, directory = resolve(root, '
         ? 'public, max-age=31536000, immutable' : 'no-cache');
     },
   });
+  const readDecibel = createDecibelHistory(pool, config.DECIBEL_NODE_API_KEY?.trim());
   const trading = createTradingApi(config, root, { production: true, pool });
   const server = createServer(async (request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -33,7 +35,7 @@ export function createProductionServer(config, pool, directory = resolve(root, '
         await fundingResponse(request, response, () => trading(request, response, () => {
           response.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
           response.end(JSON.stringify({ error: 'Unknown API endpoint.' }));
-        }), getLiveRate);
+        }), getLiveRate, readDecibel);
         return;
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -48,8 +50,9 @@ export function createProductionServer(config, pool, directory = resolve(root, '
   });
   const getLiveRate = registerFundingStream(server);
   server.once('listening', trading.startAutomation);
-  server.once('close', trading.stopAutomation);
-  server.stopAutomation = trading.stopAutomation;
+  const stopWork = () => Promise.all([trading.stopAutomation(), readDecibel?.stop()]);
+  server.once('close', stopWork);
+  server.stopAutomation = stopWork;
   return server;
 }
 

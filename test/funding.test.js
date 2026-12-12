@@ -5,10 +5,31 @@ import { normalizeHistory } from '../backend/funding.js';
 import { currentSources, nativeSources } from '../backend/fundingSources.js';
 import { fundingStreamSources, normalizeStreamRate } from '../backend/fundingStreamSources.js';
 import { mergeFundingRates } from '../frontend/src/features/funding/useFundingStream.js';
+import { decibelFundingRows, decodeDecibelSnapshot } from '../backend/fundingDecibelHistory.js';
 import { decibelMarketAddress, decibelPriceEvent, decodeDecibelFunding } from '../backend/fundingDecibel.js';
 
 const hour = day / 24;
 const start = Date.parse('2026-11-01T00:00:00Z');
+
+test('accepts only the committed Decibel index for the requested funding hour', () => {
+  const state = {
+    funding_rate_history: { charging_mode: {
+      __variant__: 'PeriodicV2', funding_period_us: String(hour * 1000), last_funding_charged_us: String(start * 1000),
+    } },
+    price_history: { committed_snapshot: { mark_px: '1500000000', funding_index: { index: '-3000000000000000' } } },
+  };
+  assert.deepEqual(decodeDecibelSnapshot(state, start), { price: 1_500_000_000, index: '-3000000000000000' });
+  assert.equal(decodeDecibelSnapshot(state, start + hour), null);
+});
+
+test('recovers signed Decibel accrual only across consecutive Aptos snapshots', () => {
+  const rows = decibelFundingRows([
+    { funding_at: start, funding_index: '10000000000000000', mark_price: '1500000000' },
+    { funding_at: start + hour, funding_index: '9999981250000000', mark_price: '1501000000' },
+    { funding_at: start + 3 * hour, funding_index: '9999943750000000', mark_price: '1500000000' },
+  ], start + hour, start + 3 * hour);
+  assert.deepEqual(rows, [{ time: start + hour, rate: -0.0000125 }]);
+});
 
 test('uses a half-open window, actual elapsed days, and settled events from either cadence', () => {
   const end = start + day;

@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
+import { createDecibelHistory } from './backend/fundingDecibelHistory.js';
+import { tradingPool } from './backend/trading/postgresStore.js';
 import { fundingResponse } from './backend/funding.js';
 import { registerFundingStream } from './backend/fundingStream.js';
 import { createTradingApi } from './backend/trading/api.js';
@@ -10,7 +12,13 @@ export default defineConfig(({ mode, isPreview }) => {
   const tradingApi = createTradingApi(config, envDir, { production: Boolean(isPreview && mode === 'production') });
   function register(server) {
     const getLiveRate = registerFundingStream(server.httpServer);
-    server.middlewares.use((request, response, next) => fundingResponse(request, response, next, config, getLiveRate));
+    const pool = config.KREVFI_DATABASE_URL?.trim() ? tradingPool(config) : undefined;
+    const readDecibel = createDecibelHistory(pool, config.DECIBEL_NODE_API_KEY?.trim());
+    server.httpServer?.once('close', async () => {
+      await readDecibel?.stop();
+      await pool?.end();
+    });
+    server.middlewares.use((request, response, next) => fundingResponse(request, response, next, getLiveRate, readDecibel));
     server.middlewares.use(tradingApi);
     server.httpServer?.once('listening', tradingApi.startAutomation);
     server.httpServer?.once('close', tradingApi.stopAutomation);

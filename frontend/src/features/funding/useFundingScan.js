@@ -14,6 +14,7 @@ export function useFundingScan({ active, days, start, end, refresh }) {
     const markets = new Map();
     let requesting = false;
     let stopped = false;
+    let timer;
 
     async function scan() {
       if (requesting || stopped || controller.signal.aborted || document.visibilityState === 'hidden') return;
@@ -30,7 +31,15 @@ export function useFundingScan({ active, days, start, end, refresh }) {
           if (page.nextOffset != null && page.nextOffset <= offset) throw new Error('The funding scan stopped advancing.');
           offset = page.nextOffset;
           for (const row of page.series) markets.set(row.asset + ':' + row.venue, row);
-          setSnapshot({ ...base, series: [...markets.values()], scanned: page.scanned, total: page.total, complete: offset == null, error: '' });
+          setSnapshot({ ...base, series: [...markets.values()], scanned: page.scanned, total: page.total,
+            complete: offset == null, decibelPending: page.decibelPending, error: '' });
+          if (offset == null && page.decibelPending) {
+            timer = setTimeout(() => {
+              offset = 0;
+              markets.clear();
+              void scan();
+            }, 10_000);
+          }
         }
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -45,6 +54,7 @@ export function useFundingScan({ active, days, start, end, refresh }) {
     document.addEventListener('visibilitychange', scan);
     void scan();
     return () => {
+      clearTimeout(timer);
       controller.abort();
       document.removeEventListener('visibilitychange', scan);
     };
