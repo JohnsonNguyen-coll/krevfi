@@ -106,7 +106,34 @@ export async function match(venue, asset) {
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+async function readReyaHistory(asset, start, end) {
+  const market = await match('reya', asset);
+  if (!market) return null;
+  const symbol = market.symbol;
+  const startTime = Math.ceil(start / hour) * hour - hour;
+  const endTime = Math.min(Math.ceil(end / hour) * hour - hour, Math.floor((Date.now() - 120_000) / hour) * hour) - 1;
+  const rows = [];
+  // Candles are limited to 200 per request. Read matching pages for the
+  // funding accrued and its opening-price notional.
+  for (let cursor = endTime; cursor >= startTime; cursor -= 200 * hour) {
+    const first = Math.max(startTime, cursor + 1 - 200 * hour);
+    const [history, candles] = await Promise.all([
+      requestJson('https://api.reya.xyz', '/v2/fundingRateHistory/' + symbol + '/1h', { startTime: first, endTime: cursor, limit: 200 }),
+      requestJson('https://api.reya.xyz', '/v2/candleHistory/' + symbol + '/1h', { endTime: cursor }),
+    ]);
+    const opens = new Map(asRows(candles.t).map((time, index) => [amount(time) * 1000, amount(candles.o?.[index])]));
+    for (const item of asRows(history.data)) {
+      const time = amount(item.timestamp);
+      const open = opens.get(time);
+      if (time < first || time > cursor || !(open > 0)) continue;
+      rows.push({ time: time + hour, rate: amount(item.fundingPerUnit) / open });
+    }
+  }
+  return { symbol, periodMinutes: 60, rows };
+}
+
 export const nativeSources = {
+  reya: readReyaHistory,
   async tradexyz(asset, start, end) {
     const market = await match('tradexyz', asset);
     if (!market) return;
@@ -193,32 +220,6 @@ export const nativeSources = {
     return { symbol, rows: asRows(payload).map(row => ({ time: amount(row.fundingTime) / 1000, rate: amount(row.fundingRate) })) };
   },
 };
-
-const defaultHistorySlugs = ['reya', 'txflow', 'decibel'];
-
-export async function managedHistories(asset, start, end, key, slugs = defaultHistorySlugs) {
-  if (!key) return new Map();
-  const payload = await requestJson('https://api.loris.tools', '/funding/settlement', {
-    symbol: asset.id, exchanges: slugs.join(','), start: iso(start), end: iso(end),
-  }, { headers: { 'X-Api-Key': key } });
-  if (payload.unit !== 'bps_8h' || payload.resolution !== 'settlement') throw new Error('Unexpected settlement data units');
-  return new Map(slugs.map(venue => {
-    const entries = asRows(payload.series?.[venue] ?? []);
-    const intervals = new Set(entries.map(row => row.intervalMinutes));
-    if (!entries.length || intervals.size !== 1) return [venue, undefined];
-    const periodMinutes = [...intervals][0];
-    if (!Number.isInteger(periodMinutes) || periodMinutes <= 0 || periodMinutes > 1440) return [venue, undefined];
-    return [venue, {
-      symbol: asset.id,
-      periodMinutes,
-      truncated: Boolean(payload.notices?.length),
-      rows: entries.map(row => ({
-        time: Date.parse(row.timestamp ?? row.t),
-        rate: amount(row.y) / 10_000 * periodMinutes / 480,
-      })),
-    }];
-  }));
-}
 
 const txflowMarkets = memoCatalog(async () => asRows((await txflow('perpMeta')).data?.universe));
 

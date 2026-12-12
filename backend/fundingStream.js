@@ -1,3 +1,4 @@
+import { fundingVenues } from '../frontend/src/markets.js';
 import WebSocket, { WebSocketServer } from 'ws';
 import { match } from './fundingSources.js';
 import { fundingStreamSources, normalizeStreamRate } from './fundingStreamSources.js';
@@ -108,7 +109,10 @@ function connectVenue(venue, source) {
 export function registerFundingStream(server) {
   if (!server) return;
   const stream = new WebSocketServer({ noServer: true, maxPayload: 1024 });
-  const venues = new Map(Object.entries(fundingStreamSources).map(([venue, source]) => [venue, connectVenue(venue, source)]));
+  const venues = new Map(fundingVenues.flatMap(({ id }) => {
+    const source = fundingStreamSources[id];
+    return source ? [[id, connectVenue(id, source)]] : [];
+  }));
 
   function upgrade(request, socket, head) {
     let url, origin;

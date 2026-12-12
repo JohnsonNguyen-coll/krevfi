@@ -127,7 +127,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
         {chartRow && !chartMarket && <p className="notice" role="status">{chartError ||
           (chartData ? 'This pair’s detailed history is no longer available for the selected range.' : 'Loading pair chart…')}</p>}
         {rows.length > 0 && error && <p className="notice" role="status">Refresh failed. Showing the last available results.</p>}
-        <p className="panel-note">Historical APR is annualized on one leg’s notional. Results use settled funding and exclude trading costs.</p>
+        <p className="panel-note">Historical APR is annualized on one leg’s notional. Results use historical funding and exclude trading costs. Reya funding is measured against each hour’s opening price.</p>
       </>}
     </section>
   </>;

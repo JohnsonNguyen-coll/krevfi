@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compareFunding, day, estimatePlatformFee } from '../frontend/src/markets.js';
 import { normalizeHistory } from '../backend/funding.js';
-import { currentSources } from '../backend/fundingSources.js';
+import { currentSources, nativeSources } from '../backend/fundingSources.js';
 import { fundingStreamSources, normalizeStreamRate } from '../backend/fundingStreamSources.js';
 import { mergeFundingRates } from '../frontend/src/features/funding/useFundingStream.js';
 import { decibelMarketAddress, decibelPriceEvent, decodeDecibelFunding } from '../backend/fundingDecibel.js';
@@ -76,6 +76,25 @@ test('uses the requested Bullet market estimate when premium index returns multi
     { symbol: 'NVDA-USD', estimatedFundingRate: '0', lastFundingRate: '0.01' },
   ]));
   assert.deepEqual(await currentSources.bullet({ id: 'NVDA' }), { rate: 0, periodMinutes: 60 });
+});
+
+test('normalizes Reya accrued funding against hourly opening notional', async t => {
+  const boundary = start + hour;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url.pathname.endsWith('/summary')) return Response.json([
+      { symbol: 'ETHRUSDPERP', status: 'TRADING', fundingRate: '0.00125' },
+    ]);
+    if (url.pathname.includes('/fundingRateHistory/')) return Response.json({ data: [
+      { timestamp: start, fundingRate: '99', fundingPerUnit: '0.15' },
+      { timestamp: boundary, fundingRate: '99' },
+    ] });
+    return Response.json({ t: [start / 1000, boundary / 1000], o: ['1500', '1500'] });
+  });
+  const result = await nativeSources.reya({ id: 'ETH' }, boundary, boundary + hour + 1);
+  const normalized = normalizeHistory(result.rows, boundary, boundary + hour + 1, boundary + 2 * hour);
+  assert.equal(normalized.coverage, 'partial');
+  assert.ok(Math.abs(normalized.events[0].rate - 0.0001) < 1e-12);
+  assert.equal(normalized.events[0].time, boundary);
 });
 
 test('converts the Reya hourly percentage to a fractional rate', async t => {

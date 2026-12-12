@@ -1,12 +1,13 @@
-import { assets, day, venues } from '../frontend/src/markets.js';
+import { assets, day, fundingVenues } from '../frontend/src/markets.js';
 
-import { currentSources, loadMarketCatalog, managedHistories, nativeSources } from './fundingSources.js';
+import { currentSources, loadMarketCatalog, nativeSources } from './fundingSources.js';
 
 const cache = new Map();
 const currentCache = new Map();
 const scanCache = new Map();
 const scanMarkets = new Map();
 const scanPageSize = 4;
+const fundingVenueIds = new Set(fundingVenues.map(venue => venue.id));
 const validAsset = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 export function normalizeHistory(raw, start, end, now = Date.now(), periodMinutes = 60) {
   const interval = periodMinutes * 60_000;
@@ -28,45 +29,43 @@ export function normalizeHistory(raw, start, end, now = Date.now(), periodMinute
   return { events, coverage: !events.length ? 'empty' : missing ? 'partial' : 'complete', missing };
 }
 
-async function getSeries(venue, asset, start, end, managed) {
+async function getSeries(venue, asset, start, end) {
   const base = { venue, asset: asset.id, coverage: 'unavailable', events: [] };
   try {
     const direct = nativeSources[venue];
-    const bundle = direct ? undefined : await managed;
-    if (bundle === null) return { ...base, coverage: 'error' };
-    const result = direct ? await direct(asset, start, end) : bundle.get(venue);
-    if (!result) return { ...base, coverage: direct ? 'no-market' : 'history-required' };
+    if (!direct) return { ...base, coverage: 'history-required' };
+    const result = await direct(asset, start, end);
+    if (!result) return { ...base, coverage: 'no-market' };
     const normalized = normalizeHistory(result.rows, start, end, Date.now(), result.periodMinutes);
     return {
       ...base, ...normalized, symbol: result.symbol,
       coverage: result.truncated ? 'partial' : normalized.coverage,
-      source: direct ? 'venue' : 'loris',
+      source: 'venue',
     };
   } catch {
     return { ...base, coverage: 'error' };
   }
 }
 
-function historicalSeries(market, start, end, providerKey) {
-  const key = [market.id, start, end, Boolean(providerKey)].join(':');
+function historicalSeries(market, start, end) {
+  const key = [market.id, start, end].join(':');
   const now = Date.now();
   for (const [entry, value] of cache) if (value.expires <= now) cache.delete(entry);
   const existing = cache.get(key);
   if (existing) return existing.records;
-  const managed = managedHistories(market, start, end, providerKey).catch(() => null);
-  const records = Promise.all(venues.map(venue => getSeries(venue.id, market, start, end, managed)));
+  const records = Promise.all(fundingVenues.map(venue => getSeries(venue.id, market, start, end)));
   if (cache.size < 250) cache.set(key, { records, expires: now + 30_000 });
   return records;
 }
 
-function marketsForScan(start, end, providerKey) {
-  const key = [start, end, Boolean(providerKey)].join(':');
+function marketsForScan(start, end) {
+  const key = [start, end].join(':');
   const now = Date.now();
   for (const [entry, value] of scanMarkets) if (value.expires <= now) scanMarkets.delete(entry);
   const existing = scanMarkets.get(key);
   if (existing) return existing.markets;
   const markets = loadMarketCatalog().then(catalog => [...catalog.values()].map(asset => ({
-    ...asset, sourceCount: asset.venues.filter(venue => nativeSources[venue] || providerKey).length,
+    ...asset, sourceCount: asset.venues.filter(venue => nativeSources[venue]).length,
   })).filter(asset => asset.sourceCount >= 2).sort((a, b) => b.sourceCount - a.sourceCount || a.id.localeCompare(b.id)));
   if (scanMarkets.size < 50) {
     scanMarkets.set(key, { markets, expires: now + 600_000 });
@@ -75,17 +74,17 @@ function marketsForScan(start, end, providerKey) {
   return markets;
 }
 
-async function scanHistorical(start, end, offset, providerKey) {
+async function scanHistorical(start, end, offset) {
   const now = Date.now();
-  const key = [start, end, offset, Boolean(providerKey)].join(':');
+  const key = [start, end, offset].join(':');
   for (const [entry, value] of scanCache) if (value.expires <= now) scanCache.delete(entry);
   const existing = scanCache.get(key);
   if (existing) return existing.result;
 
   const result = (async () => {
-    const candidates = await marketsForScan(start, end, providerKey);
+    const candidates = await marketsForScan(start, end);
     const batch = candidates.slice(offset, offset + scanPageSize);
-    const series = (await Promise.all(batch.map(asset => historicalSeries(asset, start, end, providerKey)))).flat()
+    const series = (await Promise.all(batch.map(asset => historicalSeries(asset, start, end)))).flat()
       .filter(row => row.coverage === 'complete')
       .map(({ events, ...row }) => ({ ...row, settledTotal: events.reduce((sum, event) => sum + event.rate, 0) }));
     const scanned = Math.min(candidates.length, offset + batch.length);
@@ -104,7 +103,7 @@ async function readCurrentRates(market, getLiveRate) {
   const cached = currentCache.get(market.id);
   if (cached) return cached.snapshot;
   const snapshot = (async () => {
-    const feeds = Object.entries(currentSources);
+    const feeds = Object.entries(currentSources).filter(([venue]) => fundingVenueIds.has(venue));
     const values = await Promise.allSettled(feeds.map(async ([venue, load]) => {
       const value = getLiveRate?.(venue, market.id) ?? await load(market);
       if (!Number.isFinite(value?.rate) || !Number.isFinite(value?.periodMinutes) || value.periodMinutes <= 0) return null;
@@ -121,7 +120,7 @@ async function readCurrentRates(market, getLiveRate) {
   return snapshot;
 }
 
-export async function fundingResponse(request, response, next, config = {}, getLiveRate) {
+export async function fundingResponse(request, response, next, getLiveRate) {
   const url = new URL(request.url, 'http://localhost');
   if (!['/api/funding', '/api/funding/current', '/api/funding/scan', '/api/markets'].includes(url.pathname)) return next();
   const send = (status, body) => {
@@ -145,7 +144,7 @@ export async function fundingResponse(request, response, next, config = {}, getL
   if (url.pathname === '/api/funding/scan') {
     const offset = Number(url.searchParams.get('offset') ?? 0);
     if (!Number.isInteger(offset) || offset < 0) return send(400, { error: 'Invalid funding scan offset.' });
-    try { return send(200, await scanHistorical(start, end, offset, config.LORIS_API_KEY)); }
+    try { return send(200, await scanHistorical(start, end, offset)); }
     catch { return send(503, { error: 'The funding scan could not load market listings.' }); }
   }
   const market = assets.find(row => row.id === asset) ?? (await loadMarketCatalog().catch(() => undefined))?.get(asset);
@@ -154,5 +153,5 @@ export async function fundingResponse(request, response, next, config = {}, getL
     try { return send(200, await readCurrentRates(market, getLiveRate)); }
     catch { return send(503, { error: 'Current funding feeds are unavailable.' }); }
   }
-  return send(200, { start, end, asset, series: await historicalSeries(market, start, end, config.LORIS_API_KEY) });
+  return send(200, { start, end, asset, series: await historicalSeries(market, start, end) });
 }

@@ -6,6 +6,8 @@ export const venues = [
   ['decibel', 'Decibel'], ['bullet', 'Bullet'],
 ].map(([id, name]) => ({ id, name, logo: brands[id]?.file }));
 
+export const fundingVenues = venues.filter(venue => venue.id !== 'txflow');
+
 export const venueName = id => venues.find(venue => venue.id === id)?.name ?? id;
 
 export const assets = [

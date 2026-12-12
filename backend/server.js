@@ -33,7 +33,7 @@ export function createProductionServer(config, pool, directory = resolve(root, '
         await fundingResponse(request, response, () => trading(request, response, () => {
           response.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
           response.end(JSON.stringify({ error: 'Unknown API endpoint.' }));
-        }), config, getLiveRate);
+        }), getLiveRate);
         return;
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') {
