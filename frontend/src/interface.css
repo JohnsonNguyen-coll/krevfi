@@ -140,8 +140,15 @@
 }
 .radar-views button[aria-pressed="true"] { color: var(--accent); border-bottom-color: currentColor; }
 .radar-views button:hover { color: var(--ink); }
-.radar-controls { align-items: center; gap: 8px 14px; padding-block: 10px; }
-.radar-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+.radar-panel { container: funding-radar / inline-size; }
+.radar-controls {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 8px 14px;
+  padding-block: 10px;
+}
+.radar-actions { display: flex; gap: 8px; justify-self: end; }
 .radar-actions .button { white-space: nowrap; }
 .radar-estimate-toggle { gap: 10px; }
 .radar-estimate-toggle .select-caret { border-color: currentColor; }
@@ -153,7 +160,23 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
   gap: 10px;
-  width: min(100%, 385px);
+  width: 100%;
+  max-width: 385px;
+  min-width: 0;
+}
+.radar-filters:only-child { grid-column: 1 / -1; }
+.radar-filters .select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@container funding-radar (max-width: 870px) {
+  .radar-controls { grid-template-columns: minmax(0, 1fr) max-content; }
+  .radar-controls .periods { grid-column: 1 / -1; min-height: auto; }
+}
+
+@container funding-radar (max-width: 600px) {
+  .radar-controls { grid-template-columns: minmax(0, 1fr); }
+  .radar-filters { max-width: none; }
+  .radar-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-self: stretch; }
+  .radar-actions .button { padding-inline: 8px; }
 }
 
 .pagination {

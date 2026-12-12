@@ -125,7 +125,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
   return <>
     <section className="app-title"><div><p className="eyebrow">Funding arbitrage</p><h1>Funding Radar</h1>
       <p>Compare funding across venues. Select an asset to see its rates and history.</p></div><button className="button" onClick={() => create()}>Create Bot</button></section>
-    <section className="terminal-panel">
+    <section className="terminal-panel radar-panel">
       <div className="radar-views" role="group" aria-label="Funding view">
         <button type="button" aria-pressed={!currentRates} onClick={() => {
           setCurrentRates(false);
