@@ -49,6 +49,7 @@ export function createDecibelHistory(pool, apiKey) {
   let pauseUntil = 0;
   let oldestVersion = 0;
   let stopped = false;
+  let warmTimer;
   const requestSpacing = apiKey ? 100 : 325;
 
   async function aptos(path, host = fullnode) {
@@ -200,8 +201,19 @@ export function createDecibelHistory(pool, apiKey) {
     return { symbol: asset.id + '/USD', rows: decibelFundingRows(rows, first, last), pending: missing.length > 0 };
   }
 
+  read.start = () => {
+    if (warmTimer || stopped) return;
+    const warm = () => {
+      const end = Date.now();
+      for (const [id] of markets) void read({ id }, end - 7 * 24 * hour, end).catch(() => {});
+    };
+    warmTimer = setInterval(warm, 60_000);
+    warmTimer.unref();
+    warm();
+  };
   read.stop = () => {
     stopped = true;
+    clearInterval(warmTimer);
     pending.clear();
     return worker;
   };

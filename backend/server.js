@@ -50,6 +50,7 @@ export function createProductionServer(config, pool, directory = resolve(root, '
   });
   const getLiveRate = registerFundingStream(server);
   server.once('listening', trading.startAutomation);
+  if (readDecibel) server.once('listening', readDecibel.start);
   const stopWork = () => Promise.all([trading.stopAutomation(), readDecibel?.stop()]);
   server.once('close', stopWork);
   server.stopAutomation = stopWork;
