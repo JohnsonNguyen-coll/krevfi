@@ -5,17 +5,39 @@ const equities = ['NVDA', 'TSLA', 'AAPL', 'MSFT'];
 const core = [...equities, 'BTC', 'ETH', 'SOL'];
 const additionalEquities = ['AMZN', 'GOOGL', 'META', 'AMD', 'COIN', 'MSTR', 'NFLX', 'PLTR'];
 const additionalCrypto = ['XRP', 'DOGE', 'BNB', 'HYPE', 'ADA', 'AVAX', 'LINK', 'SUI', 'APT', 'LTC', 'ZEC', 'UNI', 'AAVE'];
+const equitiesOnThreeVenues = [
+  'AAOI', 'AVGO', 'BABA', 'BE', 'CRCL', 'CRWV', 'HOOD', 'IBM',
+  'INTC', 'IREN', 'LITE', 'MRVL', 'MU', 'NBIS', 'NET', 'NOW',
+  'ORCL', 'RKLB', 'SNDK', 'TTWO',
+];
+const equitiesOnQfexAndTradeXyz = [
+  'ARM', 'BB', 'COHR', 'COST', 'CRWD', 'GLW', 'HIMS', 'LLY',
+  'LRCX', 'PANW', 'QCOM', 'RDDT', 'SMCI', 'WDC', 'ZM',
+];
+const equitiesOnLighterAndQfex = [
+  'DELL', 'GME', 'MRNA',
+];
+const cryptoOnLighterAndTxFlow = [
+  'ALGO', 'AXS', 'BCH', 'DOT', 'FIL', 'ICP', 'JTO', 'JUP',
+  'OP', 'PENDLE', 'SEI', 'TIA', 'TRX', 'WIF', 'XLM',
+];
+const cryptoOnThreeVenues = [
+  'ARB', 'ENA', 'INJ', 'NEAR', 'ONDO', 'STRK', 'TAO', 'WLD',
+  'ZRO',
+];
 export const tradeAssets = {
-  lighter: [...core, ...additionalEquities, ...additionalCrypto],
+  lighter: [...core, ...additionalEquities, ...additionalCrypto,
+    ...equitiesOnThreeVenues, ...equitiesOnLighterAndQfex, ...cryptoOnLighterAndTxFlow, ...cryptoOnThreeVenues],
   reya: [...core, 'AMZN', 'GOOGL', 'XRP', 'DOGE', 'BNB', 'HYPE', 'SUI', 'AAVE'],
   decibel: core,
   bullet: [...core, 'XRP', 'DOGE', 'HYPE', 'ZEC', 'UNI'],
   ondo: [...equities, ...additionalEquities, 'XRP', 'BNB', 'HYPE', 'LINK', 'SUI', 'ZEC', 'AAVE'],
-  qfex: [...equities, ...additionalEquities],
-  tradexyz: [...equities, ...additionalEquities],
-  arcus: [...core, ...additionalEquities, 'XRP', 'DOGE', 'BNB', 'HYPE', 'ADA', 'AVAX', 'LINK', 'SUI', 'ZEC', 'UNI', 'AAVE'],
+  qfex: [...equities, ...additionalEquities, ...equitiesOnThreeVenues, ...equitiesOnQfexAndTradeXyz, ...equitiesOnLighterAndQfex],
+  tradexyz: [...equities, ...additionalEquities, ...equitiesOnThreeVenues, ...equitiesOnQfexAndTradeXyz],
+  arcus: [...core, ...additionalEquities, 'XRP', 'DOGE', 'BNB', 'HYPE', 'ADA', 'AVAX', 'LINK', 'SUI', 'ZEC', 'UNI', 'AAVE', ...cryptoOnThreeVenues],
   risex: [...core, 'AMZN', 'GOOGL', 'META', 'AMD', 'MSTR', 'PLTR', 'XRP', 'DOGE', 'BNB', 'HYPE', 'LINK', 'ZEC', 'AAVE'],
-  txflow: [...core, ...additionalEquities.filter(asset => asset !== 'NFLX'), ...additionalCrypto],
+  txflow: [...core, ...additionalEquities.filter(asset => asset !== 'NFLX'), ...additionalCrypto,
+    ...cryptoOnLighterAndTxFlow, ...cryptoOnThreeVenues],
 };
 export const active = position => !['closed', 'no_fill'].includes(position.status);
 const orderId = () => randomBytes(16).toString('hex');
