@@ -5,7 +5,7 @@ import { HeaderDropdown } from '../components/HeaderDropdown.jsx';
 export const appId = import.meta.env.VITE_PRIVY_APP_ID?.trim();
 const authConfig = {
   loginMethods: ['email', 'wallet'],
-  appearance: { theme: 'dark', accentColor: '#ffad78', walletChainType: 'ethereum-and-solana' },
+  appearance: { theme: 'dark', accentColor: '#ff781e', walletChainType: 'ethereum-and-solana' },
   externalWallets: { solana: { connectors: toSolanaWalletConnectors() } },
 };
 
