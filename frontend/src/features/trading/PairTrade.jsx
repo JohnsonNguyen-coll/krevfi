@@ -84,15 +84,12 @@ export function PairTrade({ draft, update, marketCatalog }) {
     <div className="trade-layout">
       <section className="terminal-panel trade-editor" aria-label="Pair configuration">
         <div className="trade-section-heading"><h2>Pair configuration</h2><TradingAccess /></div>
-        <div className="trade-mode">
-          <span id="trade-mode-label">Execution mode</span>
-          <div className="trade-mode-options" role="radiogroup" aria-labelledby="trade-mode-label">
-            {[false, true].map(mode => <label key={String(mode)}>
-              <input type="radio" name="execution-mode" checked={automatic === mode} disabled={busy}
-                onChange={() => { setAutomatic(mode); setQuote(null); setError(''); }} />
-              <span>{mode ? 'Automatic' : 'Manual'}</span>
-            </label>)}
-          </div>
+        <div className="trade-mode" role="radiogroup" aria-label="Execution mode">
+          {[false, true].map(mode => <label key={String(mode)}>
+            <input type="radio" name="execution-mode" checked={automatic === mode} disabled={busy}
+              onChange={() => { setAutomatic(mode); setQuote(null); setError(''); }} />
+            <span>{mode ? 'Automatic' : 'Manual'}</span>
+          </label>)}
         </div>
         <fieldset className="trade-parameters" disabled={busy}>
         <div className="form-field"><span>Asset</span><AssetSelect marketCatalog={tradeCatalog} value={asset}

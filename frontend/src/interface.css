@@ -195,29 +195,26 @@
 .trade-section-heading h2, .review-heading h2, .position-head h2, .position-head p { margin: 0; }
 .trade-section-heading h2, .review-heading h2 { font-size: 1.22rem; letter-spacing: -.035em; }
 .trade-section-heading .notice { max-width: 100%; padding: 0; font-size: .83rem; }
-.trade-mode { padding: 16px 20px 0; }
-.trade-mode > span {
-  display: block;
-  color: var(--muted);
-  font-size: .72rem;
-  font-weight: 650;
-  letter-spacing: .07em;
-  text-transform: uppercase;
+.trade-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  padding: 8px 20px 0;
+  font-size: .92rem;
 }
-.trade-mode-options { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 4px; font-size: .92rem; }
-.trade-mode-options label { position: relative; }
-.trade-mode-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.trade-mode-options label span {
+.trade-mode label { position: relative; }
+.trade-mode input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.trade-mode label span {
   display: block;
   padding: 6px 0;
   border-bottom: 2px solid transparent;
   color: var(--muted);
   cursor: pointer;
 }
-.trade-mode-options input:checked + span { color: var(--accent); border-bottom-color: var(--accent); }
-.trade-mode-options input:not(:disabled) + span:hover { color: var(--ink); }
-.trade-mode-options input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
-.trade-mode-options input:disabled + span { opacity: .55; cursor: not-allowed; }
+.trade-mode input:checked + span { color: var(--accent); border-bottom-color: var(--accent); }
+.trade-mode input:not(:disabled) + span:hover { color: var(--ink); }
+.trade-mode input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
+.trade-mode input:disabled + span { opacity: .55; cursor: not-allowed; }
 .trade-parameters {
   display: grid;
   align-items: end;
