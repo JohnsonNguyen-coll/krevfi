@@ -1,5 +1,6 @@
 import { day, fundingAssets, fundingVenues } from '../frontend/src/markets.js';
 
+import { pairTradeAssetIds } from './trading/pairs.js';
 import { currentSources, loadMarketCatalog, nativeSources } from './fundingSources.js';
 
 const cache = new Map();
@@ -111,7 +112,13 @@ export async function fundingResponse(request, response, next, getLiveRate, read
   };
   if (request.method !== 'GET') return send(405, { error: 'Use GET.' });
   if (url.pathname === '/api/markets') {
-    try { return send(200, { assets: [...(await loadMarketCatalog()).values()] }); }
+    try {
+      const catalog = new Map(await loadMarketCatalog());
+      for (const id of pairTradeAssetIds) {
+        catalog.set(id, { id, ...catalog.get(id), fundingRadar: true });
+      }
+      return send(200, { assets: [...catalog.values()] });
+    }
     catch { return send(503, { error: 'Market listings are unavailable.' }); }
   }
   const isCurrent = url.pathname === '/api/funding/current';
@@ -134,8 +141,8 @@ export async function fundingResponse(request, response, next, getLiveRate, read
     } catch { return send(503, { error: 'The funding scan could not load market listings.' }); }
   }
   const asset = url.searchParams.get('asset') ?? fundingAssets[0].id;
-  const market = fundingAssets.find(row => row.id === asset);
-  if (!market) return send(404, { error: 'Funding Radar supports ' + fundingAssets.map(row => row.id).join(', ') + '.' });
+  if (!pairTradeAssetIds.has(asset)) return send(404, { error: 'Choose a supported Funding Radar asset.' });
+  const market = { id: asset };
   if (isCurrent) {
     try { return send(200, await readCurrentRates(market, getLiveRate)); }
     catch { return send(503, { error: 'Current funding feeds are unavailable.' }); }

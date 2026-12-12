@@ -39,6 +39,10 @@ export const tradeAssets = {
   txflow: [...core, ...additionalEquities.filter(asset => asset !== 'NFLX'), ...additionalCrypto,
     ...cryptoOnLighterAndTxFlow, ...cryptoOnThreeVenues],
 };
+export const pairTradeAssetIds = new Set([...Map.groupBy(
+  Object.values(tradeAssets).flatMap(symbols => [...new Set(symbols)]), symbol => symbol,
+)].filter(([, listings]) => listings.length >= 2).map(([symbol]) => symbol));
+
 export const active = position => !['closed', 'no_fill'].includes(position.status);
 const orderId = () => randomBytes(16).toString('hex');
 const closeFollowUpWindow = 15_000;

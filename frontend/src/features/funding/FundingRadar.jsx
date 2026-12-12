@@ -10,7 +10,7 @@ import { rollingRange, useFundingRates } from './useFundingRates.js';
 import { useFundingScan } from './useFundingScan.js';
 
 const pageSize = 10;
-const radarAssets = new Map(fundingAssets.map(asset => [asset.id, asset]));
+const featuredAssets = new Map(fundingAssets.map(asset => [asset.id, asset]));
 
 export function FundingRadar({ active, create, asset, setAsset, marketCatalog }) {
   const [period, setPeriod] = useState('7D');
@@ -26,6 +26,10 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
 
   const days = period === 'Custom' ? null : presetRanges.find(option => option.label === period).days;
   const filteredAsset = currentRates ? currentAsset ?? (asset || fundingAssets[0].id) : asset;
+  const radarAssets = new Map(featuredAssets);
+  for (const [id, market] of marketCatalog) {
+    if (market.fundingRadar) radarAssets.set(id, market);
+  }
   const allAssets = !currentRates && !asset;
   const ready = active && Boolean(days || range);
   const single = useFundingRates({
@@ -74,7 +78,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
 
   return <>
     <section className="app-title"><div><p className="eyebrow">Funding arbitrage</p><h1>Funding Radar</h1>
-      <p>Compare funding across BTC, ETH, SOL, NVDA, TSLA and AAPL.</p></div><button className="button" onClick={() => create()}>Create Bot</button></section>
+      <p>Compare funding across venues. Select an asset to see its rates and history.</p></div><button className="button" onClick={() => create()}>Create Bot</button></section>
     <section className="terminal-panel">
       <div className="toolbar radar-views" role="group" aria-label="Funding view">
         <button className="chip" aria-pressed={!currentRates} onClick={() => {
@@ -96,7 +100,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
           }}>Custom</button>
         </div>}
         <VenueSelect filter availableVenues={currentRates ? undefined : fundingVenues} value={venue} onChange={value => { setVenue(value); setPage(0); setChartPair(null); }} />
-        <AssetSelect className="radar-asset" marketCatalog={radarAssets} value={filteredAsset} includeAll={!currentRates}
+        <AssetSelect className="radar-asset" marketCatalog={radarAssets} value={filteredAsset} includeAll={!currentRates} allLabel="Featured assets"
           onChange={value => {
             if (currentRates) setCurrentAsset(value);
             else setAsset(value);
@@ -113,7 +117,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
         </form>}
         <p className="table-meta">{new Date(displayedRange.start).toLocaleString()} – {new Date(displayedRange.end).toLocaleString()}</p>
         {allAssets && scan?.total != null && <div className="toolbar">
-          <p className="table-meta">{scan.scanned} of {scan.total} eligible assets checked · {rows.length} pairs</p>
+          <p className="table-meta">{scan.scanned} of {scan.total} featured assets checked · {rows.length} pairs</p>
           {(scan.complete || error) && <button type="button" className="chip"
             onClick={() => { setScanRefresh(value => value + 1); setPage(0); setChartPair(null); }}>Refresh results</button>}
         </div>}
