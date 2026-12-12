@@ -51,7 +51,7 @@ export function compareFunding(series, start, end) {
   return [...byAsset.entries()].flatMap(([asset, group]) => {
     const markets = group.map(market => ({
       ...market,
-      total: market.events.filter(event => event.time >= start && event.time < end)
+      total: market.settledTotal ?? market.events.filter(event => event.time >= start && event.time < end)
         .reduce((sum, event) => sum + event.rate, 0),
     })).sort((a, b) => a.total - b.total);
     return markets.flatMap((long, index) => markets.slice(index + 1)

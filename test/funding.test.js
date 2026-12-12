@@ -28,6 +28,20 @@ test('uses a half-open window, actual elapsed days, and settled events from eith
   assert.ok(Math.abs(row.apr - 0.146) < 1e-12);
 });
 
+test('compares scan totals across assets and excludes incomplete histories', () => {
+  const rows = compareFunding([
+    { asset: 'BTC', venue: 'reya', coverage: 'complete', settledTotal: -0.001 },
+    { asset: 'BTC', venue: 'lighter', coverage: 'complete', settledTotal: 0.002 },
+    { asset: 'BTC', venue: 'ondo', coverage: 'partial', settledTotal: 0.5 },
+    { asset: 'NVDA', venue: 'reya', coverage: 'complete', settledTotal: 0.003 },
+    { asset: 'NVDA', venue: 'lighter', coverage: 'complete', settledTotal: 0.001 },
+  ], start, start + day);
+  assert.deepEqual(rows.map(row => [row.asset, row.long.venue, row.short.venue]), [
+    ['BTC', 'reya', 'lighter'], ['NVDA', 'lighter', 'reya'],
+  ]);
+  assert.equal(rows[0].spread, 0.003);
+});
+
 test('deduplicates hourly records and refuses missing settlements', () => {
   const end = start + 3 * hour;
   const row = normalizeHistory([

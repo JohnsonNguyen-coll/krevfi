@@ -83,13 +83,18 @@ const listed = {
 const validAsset = id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(id);
 export const loadMarketCatalog = memoCatalog(async () => {
   const catalog = new Map();
-  const feeds = await Promise.allSettled(Object.values(listed).map(load => load()));
-  for (const feed of feeds) {
+  const sources = Object.entries(listed);
+  const feeds = await Promise.allSettled(sources.map(([, load]) => load()));
+  for (const [index, feed] of feeds.entries()) {
     if (feed.status !== 'fulfilled') continue;
-    for (const { id, name, logo, symbol } of feed.value) {
-      if (!validAsset(id) || !symbol) continue;
+    const [venue] = sources[index];
+    const markets = Map.groupBy(feed.value.filter(row => validAsset(row.id) && row.symbol), row => row.id);
+    for (const [id, rows] of markets) {
+      const [{ name, logo }] = rows;
       const prev = catalog.get(id);
-      catalog.set(id, { id, name: prev?.name ?? name, logo: prev?.logo ?? logo });
+      const venues = prev?.venues ?? [];
+      if (rows.length === 1) venues.push(venue);
+      catalog.set(id, { id, name: prev?.name ?? name, logo: prev?.logo ?? logo, venues });
     }
   }
   if (!catalog.size) throw new Error('Market listings are unavailable.');

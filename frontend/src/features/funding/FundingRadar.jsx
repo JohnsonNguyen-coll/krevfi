@@ -7,6 +7,7 @@ import { pageCount, Pagination } from '../../components/Pagination.jsx';
 import { FundingChart } from './FundingChart.jsx';
 import { CurrentFundingRates } from './CurrentFundingRates.jsx';
 import { rollingRange, useFundingRates } from './useFundingRates.js';
+import { useFundingScan } from './useFundingScan.js';
 
 const pageSize = 10;
 
@@ -14,6 +15,8 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
   const [period, setPeriod] = useState('7D');
   const [range, setRange] = useState(null);
   const [currentRates, setCurrentRates] = useState(false);
+  const [currentAsset, setCurrentAsset] = useState(null);
+  const [scanRefresh, setScanRefresh] = useState(0);
   const [manual, setManual] = useState(null);
   const [venue, setVenue] = useState('');
   const [formError, setFormError] = useState('');
@@ -21,9 +24,15 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
   const [page, setPage] = useState(0);
 
   const days = period === 'Custom' ? null : presetRanges.find(option => option.label === period).days;
-  const { data: result, error } = useFundingRates({
-    active, asset, current: currentRates, days, start: range?.start, end: range?.end,
+  const filteredAsset = currentRates ? currentAsset ?? (asset || 'NVDA') : asset;
+  const allAssets = !currentRates && !asset;
+  const ready = active && Boolean(days || range);
+  const single = useFundingRates({
+    active: ready && !allAssets, asset: filteredAsset, current: currentRates, days, start: range?.start, end: range?.end,
   });
+  const scan = useFundingScan({ active: ready && allAssets, days, start: range?.start, end: range?.end, refresh: scanRefresh });
+  const result = allAssets ? scan : single.data;
+  const error = allAssets ? scan?.error : single.error;
   const displayedRange = result && !currentRates ? result : range ?? rollingRange(days ?? 7);
 
   function chooseRange(option) {
@@ -50,8 +59,15 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
 
   const rows = result && !currentRates ? compareFunding(result.series, result.start, result.end)
     .filter(row => !venue || row.long.venue === venue || row.short.venue === venue) : [];
-  const rowKey = row => row.long.venue + ':' + row.short.venue;
+  const rowKey = row => [row.asset, row.long.venue, row.short.venue].join(':');
   const chartRow = rows.find(row => rowKey(row) === chartPair);
+  const { data: chartData, error: chartError } = useFundingRates({
+    active: active && allAssets && Boolean(chartRow), asset: chartRow?.asset,
+    current: false, start: result?.start, end: result?.end,
+  });
+  const chartMarket = allAssets && chartRow && chartData
+    ? compareFunding(chartData.series, chartData.start, chartData.end).find(row => rowKey(row) === chartPair)
+    : allAssets ? null : chartRow;
   const current = Math.min(page, pageCount(rows.length, pageSize) - 1);
   const visible = rows.slice(current * pageSize, (current + 1) * pageSize);
 
@@ -76,10 +92,15 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
           }}>Custom</button>
         </div>}
         <VenueSelect filter value={venue} onChange={value => { setVenue(value); setPage(0); setChartPair(null); }} />
-        <AssetSelect className="radar-asset" marketCatalog={marketCatalog} value={asset}
-          onChange={value => { setAsset(value); setPage(0); setChartPair(null); }} />
+        <AssetSelect className="radar-asset" marketCatalog={marketCatalog} value={filteredAsset} includeAll={!currentRates}
+          onChange={value => {
+            if (currentRates) setCurrentAsset(value);
+            else setAsset(value);
+            setPage(0);
+            setChartPair(null);
+          }} />
       </div>
-      {currentRates ? <CurrentFundingRates result={result} error={error} asset={asset} venue={venue} marketCatalog={marketCatalog} /> : <>
+      {currentRates ? <CurrentFundingRates result={result} error={error} asset={filteredAsset} venue={venue} marketCatalog={marketCatalog} /> : <>
         {period === 'Custom' && <form className="custom-range" onSubmit={applyRange}>
           {['start', 'end'].map(key => <label className="form-field" key={key}><span>{key === 'start' ? 'From' : 'To'} · local time</span>
             <input type="datetime-local" required value={manual[key]} onChange={event => setManual({ ...manual, [key]: event.target.value })} /></label>)}
@@ -87,6 +108,11 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
           {formError && <span role="alert" className="inline-notice">{formError}</span>}
         </form>}
         <p className="table-meta">{new Date(displayedRange.start).toLocaleString()} – {new Date(displayedRange.end).toLocaleString()}</p>
+        {allAssets && scan?.total != null && <div className="toolbar">
+          <p className="table-meta">{scan.scanned} of {scan.total} eligible assets checked · {rows.length} pairs</p>
+          {(scan.complete || error) && <button type="button" className="chip"
+            onClick={() => { setScanRefresh(value => value + 1); setPage(0); setChartPair(null); }}>Refresh results</button>}
+        </div>}
         {rows.length > 0 ? <div className="table-scroll"><table className="radar-table">
           <thead><tr><th>Asset</th><th>Long venue</th><th>Long funding</th><th>Short venue</th><th>Short funding</th><th>Funding gap</th><th>Historical APR</th><th>Action</th></tr></thead>
           <tbody>{visible.map(row => <tr key={rowKey(row)}><td><Asset id={row.asset} data={marketCatalog.get(row.asset)} full /></td>
@@ -94,10 +120,12 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
             <td title={row.short.symbol}><Venue id={row.short.venue} /></td><td className={'number ' + valueTone(row.short.total)}>{percent(row.short.total, 4)}</td>
             <td className={'number ' + valueTone(row.spread)}>{percent(row.spread, 4)}</td><td className={'number ' + valueTone(row.apr)}>{percent(row.apr)}</td>
             <td><button className="chip" onClick={() => setChartPair(rowKey(row))}>Chart</button> <button className="chip" onClick={() => create(row)}>Create Bot</button></td></tr>)}</tbody>
-        </table></div> : <p className="notice" role="status">{error || (result ? 'No comparable pair with complete settlement data for this selection.' : 'Fetching settled funding…')}</p>}
+        </table></div> : <p className="notice" role="status">{error || (allAssets && !scan?.complete ? 'Scanning settled funding…' : result ? 'No comparable pair with complete settlement data for this selection.' : 'Fetching settled funding…')}</p>}
         <Pagination page={current} size={pageSize} total={rows.length} label="Funding pairs"
           setPage={next => { setPage(next); setChartPair(null); }} />
-        {chartRow && <FundingChart row={chartRow} start={displayedRange.start} end={displayedRange.end} />}
+        {chartMarket && <FundingChart row={chartMarket} start={displayedRange.start} end={displayedRange.end} />}
+        {chartRow && !chartMarket && <p className="notice" role="status">{chartError ||
+          (chartData ? 'This pair’s detailed history is no longer available for the selected range.' : 'Loading pair chart…')}</p>}
         {rows.length > 0 && error && <p className="notice" role="status">Refresh failed. Showing the last available results.</p>}
         <p className="panel-note">Historical APR is annualized on one leg’s notional. Results use settled funding and exclude trading costs.</p>
       </>}

@@ -11,7 +11,7 @@ import '../interface.css';
 
 export function Terminal() {
   const [screen, setScreen] = useState(appScreenFromLocation);
-  const [asset, setAsset] = useState('NVDA');
+  const [asset, setAsset] = useState('');
   const marketCatalog = useMarketCatalog();
   const [draft, setDraft] = useState({ asset: 'NVDA', long: '', short: '', size: '400' });
   useEffect(() => {
@@ -30,7 +30,7 @@ export function Terminal() {
     setDraft(previous => row ? {
       ...previous, asset: row.asset, long: row.long.venue, short: row.short.venue, spread: row.spread, apr: row.apr,
       pairKey: row.long.venue + ':' + row.short.venue + ':' + row.asset,
-    } : { ...previous, asset, long: '', short: '', spread: null, apr: null, pairKey: null });
+    } : { ...previous, asset: asset || previous.asset, long: '', short: '', spread: null, apr: null, pairKey: null });
     navigateApp('trade');
   }
   return <div className="terminal-layout"><AppHeader screen={screen} /><main className="container app-shell">
