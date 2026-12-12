@@ -124,7 +124,7 @@
 }
 .asset img { flex: none; }
 .radar-views { gap: 8px; padding-block: 10px; }
-.radar-controls { align-items: end; gap: 12px 22px; }
+.radar-controls { align-items: center; gap: 12px 22px; }
 .radar-controls .periods { min-height: 42px; align-items: center; }
 .radar-filters {
   display: grid;
@@ -162,8 +162,32 @@
 .trade-section-heading h2, .review-heading h2, .position-head h2, .position-head p { margin: 0; }
 .trade-section-heading h2, .review-heading h2 { font-size: 1.22rem; letter-spacing: -.035em; }
 .trade-section-heading .notice { max-width: 100%; padding: 0; font-size: .83rem; }
+.trade-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 20px;
+  padding: 10px 20px 0;
+  color: var(--muted);
+  font-size: .89rem;
+}
+.trade-mode-options { display: flex; gap: 16px; }
+.trade-mode-options label { position: relative; }
+.trade-mode-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.trade-mode-options label span {
+  display: block;
+  padding: 6px 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.trade-mode-options input:checked + span { color: var(--accent); border-bottom-color: var(--accent); }
+.trade-mode-options input:not(:disabled) + span:hover { color: var(--ink); }
+.trade-mode-options input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
+.trade-mode-options input:disabled + span { opacity: .55; cursor: not-allowed; }
 .trade-parameters {
   display: grid;
+  align-items: end;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, .78fr);
   gap: 12px;
   min-width: 0;
@@ -205,7 +229,7 @@
 @media (max-width: 480px) {
   .trade-parameters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .trade-parameters .form-field:first-child { grid-column: 1 / -1; }
-  .trade-section-heading, .review-heading, .trade-parameters, .trade-legs { padding-inline: 14px; }
+  .trade-section-heading, .review-heading, .trade-mode, .trade-parameters, .trade-legs { padding-inline: 14px; }
 }
 
 .app-topbar { background: var(--canvas, #131014); border-bottom-color: #32282d; }
@@ -253,6 +277,7 @@
 .app-topbar .app-nav .header-dropdown-content { top: 100%; min-width: 218px; }
 .app-topbar .app-sign-in { min-width: 86px; padding-inline: 15px; white-space: nowrap; }
 .app-topbar .app-sign-in:disabled { background: #be896a; color: #20140e; }
+.venue-sign-in { justify-self: start; }
 .venue-credential-preview, .venue-connected { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; }
 .venue-connected { justify-content: space-between; }
 .venue-connection-note { margin: 0; font-size: .82rem; color: var(--muted); }

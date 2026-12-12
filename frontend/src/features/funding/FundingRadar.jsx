@@ -120,18 +120,14 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
           }}>Custom</button>
         </div>}
         <div className="radar-filters" role="group" aria-label="Market filters">
-          <div className="form-field"><span>Venue</span>
-            <VenueSelect filter availableVenues={currentRates ? undefined : fundingVenues} value={venue} onChange={value => { setVenue(value); setPage(0); setChartPair(null); }} />
-          </div>
-          <div className="form-field"><span>Asset</span>
-            <AssetSelect marketCatalog={radarAssets} value={filteredAsset} includeAll={!currentRates} allLabel="Featured assets"
-              onChange={value => {
-                if (currentRates) setCurrentAsset(value);
-                else setAsset(value);
-                setPage(0);
-                setChartPair(null);
-              }} />
-          </div>
+          <VenueSelect filter availableVenues={currentRates ? undefined : fundingVenues} value={venue} onChange={value => { setVenue(value); setPage(0); setChartPair(null); }} />
+          <AssetSelect marketCatalog={radarAssets} value={filteredAsset} includeAll={!currentRates} allLabel="Featured assets"
+            onChange={value => {
+              if (currentRates) setCurrentAsset(value);
+              else setAsset(value);
+              setPage(0);
+              setChartPair(null);
+            }} />
         </div>
       </div>
       {currentRates ? <CurrentFundingRates result={result} error={error} asset={filteredAsset} venue={venue} marketCatalog={marketCatalog} /> : <>

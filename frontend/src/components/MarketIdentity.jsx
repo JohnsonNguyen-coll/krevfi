@@ -14,5 +14,6 @@ export function Asset({ id, data, full = false }) {
 
 export function Venue({ id }) {
   const venue = venues.find(row => row.id === id);
-  return <span className="venue-name">{venue?.logo && <img src={venue.logo} alt="" width="16" height="16" />}{venue?.name ?? id}</span>;
+  return <span className="venue-name">{venue?.logo && <img src={venue.logo} className={id === 'ondo' || id === 'arcus' ? 'venue-logo-on-light' : undefined}
+    alt="" width="16" height="16" />}{venue?.name ?? id}</span>;
 }

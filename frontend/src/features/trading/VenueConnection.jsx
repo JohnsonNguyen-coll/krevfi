@@ -4,31 +4,27 @@ import { ReyaConnection } from './ReyaConnection.jsx';
 
 const credentialsByVenue = {
   lighter: {
-    credential: 'Account index + API key index + API private key',
     help: 'Create a separate trading API key on Lighter Core. Enter the two indices and the generated API private key.',
     fields: [['accountIndex', 'Lighter account index'], ['keyIndex', 'API key index'], ['apiPrivateKey', 'Lighter API private key', 'password']],
   },
-  reya: { credential: 'Connect with your Reya owner wallet' },
+  reya: {},
   ondo: {
-    credential: 'Ondo API Key ID + API Secret',
     help: 'In Ondo Perps, open API Keys and add a key with Trade permission. Leave Transfer disabled.',
     fields: [['keyId', 'Ondo API Key ID'], ['apiSecret', 'Ondo API Secret', 'password']],
   },
   bullet: {
-    credential: 'Bullet main address + delegate seed',
     help: 'Register a separate Ed25519 delegate in Bullet first. Enter its 32-byte hex seed and the main account address it can trade for.',
     fields: [['ownerAddress', 'Bullet main account address'], ['delegateSeed', 'Bullet delegate seed (64 hex characters)', 'password']],
   },
   decibel: {
-    credential: 'Decibel subaccount + API wallet key',
     help: 'Create a separate API wallet on Decibel and authorize it to trade perps on your subaccount. Your API wallet must have APT for transaction fees.',
     fields: [['subaccount', 'Decibel subaccount address'], ['apiWalletKey', 'Decibel API wallet key', 'password']],
   },
-  qfex: { credential: 'API public key + secret', help: 'Use a primary-account API key with Execute orders, View orders, View positions and View balance permissions.', fields: [['publicKey', 'API public key'], ['secret', 'API secret', 'password']] },
-  tradexyz: { credential: 'Trading address + API wallet key', help: 'Authorize a named Hyperliquid API wallet and enter its separate key.', fields: [['account', 'Trading account address'], ['agentKey', 'API wallet key', 'password']] },
-  arcus: { credential: 'Wallet address + subaccount + Ed25519 key', help: 'Register a trade-only Ed25519 key with Arcus. The account must have Arcus trading access.', fields: [['address', 'Arcus wallet address'], ['accountIndex', 'Subaccount index', 'text', '0'], ['seed', 'Ed25519 trading key', 'password']] },
-  txflow: { credential: 'Wallet address + trading agent key', help: 'Approve a TxFlow trading agent for your wallet first.', fields: [['account', 'TxFlow wallet address'], ['agentKey', 'TxFlow agent key', 'password']] },
-  risex: { credential: 'Wallet address + session signer key', help: 'Register a separate session signer with RISEx before connecting it here.', fields: [['account', 'RISEx wallet address'], ['agentKey', 'RISEx session key', 'password']] },
+  qfex: { help: 'Use a primary-account API key with Execute orders, View orders, View positions and View balance permissions.', fields: [['publicKey', 'API public key'], ['secret', 'API secret', 'password']] },
+  tradexyz: { help: 'Authorize a named Hyperliquid API wallet and enter its separate key.', fields: [['account', 'Trading account address'], ['agentKey', 'API wallet key', 'password']] },
+  arcus: { help: 'Register a trade-only Ed25519 key with Arcus. The account must have Arcus trading access.', fields: [['address', 'Arcus wallet address'], ['accountIndex', 'Subaccount index', 'text', '0'], ['seed', 'Ed25519 trading key', 'password']] },
+  txflow: { help: 'Approve a TxFlow trading agent for your wallet first.', fields: [['account', 'TxFlow wallet address'], ['agentKey', 'TxFlow agent key', 'password']] },
+  risex: { help: 'Register a separate session signer with RISEx before connecting it here.', fields: [['account', 'RISEx wallet address'], ['agentKey', 'RISEx session key', 'password']] },
 };
 
 export function VenueConnection({ venue }) {
@@ -38,15 +34,13 @@ export function VenueConnection({ venue }) {
   if (!config?.venues) return null;
   const schema = credentialsByVenue[venue];
   if (venue === 'decibel' && !config.venues.includes(venue)) return <div className="venue-credential-preview">
-    <p className="venue-connection-note">{schema.credential}</p>
     <p className="venue-connection-note">{config.network === 'mainnet' ? 'Decibel trading needs a server API key.' : 'Decibel trading is available on mainnet.'}</p>
     <a href="https://app.decibel.trade/api" target="_blank" rel="noreferrer">Open Decibel API settings</a>
   </div>;
   if (!schema || !config.venues.includes(venue)) return <p className="venue-connection-note">Funding data only · No trading connection available</p>;
-  if (!config.configured || !authenticated) return <div className="venue-credential-preview">
-    <p className="venue-connection-note">{schema.credential}</p>
-    {config.configured && <button className="button secondary compact" type="button" disabled={!ready} onClick={login}>Sign in to connect</button>}
-  </div>;
+  if (!config.configured) return null;
+  if (!authenticated) return <button className="button secondary compact venue-sign-in" type="button"
+    disabled={!ready} onClick={login}>Sign in to connect</button>;
   const connected = account.connections.includes(venue);
 
   async function submit(event) {
@@ -74,7 +68,7 @@ export function VenueConnection({ venue }) {
   return <div className="venue-connection">
     {connected ? <div className="venue-connected"><span className="positive">Connected</span>
       <button className="button secondary compact" disabled={busy} onClick={disconnect}>Disconnect</button></div>
-      : <div className="venue-connection-reveal" aria-label={schema.credential}>
+      : <div className="venue-connection-reveal">
         {venue === 'reya' ? <ReyaConnection /> : <form className="connection-form" autoComplete="off" onSubmit={submit}>
       <p className="venue-connection-note">{schema.help}</p>
       {schema.fields.map(([name, label, type = 'text', defaultValue]) => <label className="form-field" key={name}>
