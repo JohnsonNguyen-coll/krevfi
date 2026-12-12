@@ -5,7 +5,7 @@ import { AssetSelect } from '../../components/AssetSelect.jsx';
 import { VenueSelect } from '../../components/VenueSelect.jsx';
 import { pageCount, Pagination } from '../../components/Pagination.jsx';
 import { FundingEstimateForm, FundingNetEstimate, useRadarCosts } from './FundingNetEstimate.jsx';
-import { FundingChart } from './FundingChart.jsx';
+import { FundingChartDialog } from './FundingChart.jsx';
 import { CurrentFundingRates } from './CurrentFundingRates.jsx';
 import { rollingRange, useFundingRates } from './useFundingRates.js';
 import { useFundingScan } from './useFundingScan.js';
@@ -89,7 +89,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
           setCurrentRates(false);
           if (!fundingVenues.some(option => option.id === venue)) setVenue('');
         }}>Historical APR</button>
-        <button className="chip" aria-pressed={currentRates} onClick={() => setCurrentRates(true)}>Current rates</button>
+        <button className="chip" aria-pressed={currentRates} onClick={() => { setCurrentRates(true); setChartPair(null); }}>Current rates</button>
       </div>
       <div className="toolbar">
         {!currentRates && <div className="periods" aria-label="Funding date range">
@@ -138,9 +138,9 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
         </table></div> : <p className="notice" role="status">{error || (allAssets && !scan?.complete ? 'Scanning settled funding…' : result ? 'No comparable pair with complete settlement data for this selection.' : 'Fetching settled funding…')}</p>}
         <Pagination page={current} size={pageSize} total={rows.length} label="Funding pairs"
           setPage={next => { setPage(next); setChartPair(null); }} />
-        {chartMarket && <FundingChart row={chartMarket} start={displayedRange.start} end={displayedRange.end} />}
-        {chartRow && !chartMarket && <p className="notice" role="status">{chartError ||
-          (chartData ? 'This pair’s detailed history is no longer available for the selected range.' : 'Loading pair chart…')}</p>}
+        {active && chartRow && <FundingChartDialog pair={chartRow} row={chartMarket}
+          start={displayedRange.start} end={displayedRange.end} onClose={() => setChartPair(null)}
+          error={chartError || (chartData && 'This pair’s detailed history is unavailable for the selected range.')} />}
         {rows.length > 0 && error && <p className="notice" role="status">Refresh failed. Showing the last available results.</p>}
         <p className="panel-note">Historical APR is annualized on one leg’s notional. Results use historical funding and exclude trading costs. Reya and Decibel accrued funding are normalized by the price near the start of each hour.</p>
       </>}

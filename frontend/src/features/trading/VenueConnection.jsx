@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { venueName } from '../../markets.js';
 import { useTrading } from './TradingSession.jsx';
 import { ReyaConnection } from './ReyaConnection.jsx';
 
@@ -34,7 +33,6 @@ const credentialsByVenue = {
 
 export function VenueConnection({ venue }) {
   const { config, authenticated, account, request, reload, login, ready } = useTrading();
-  const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!config?.venues) return null;
@@ -59,8 +57,7 @@ export function VenueConnection({ venue }) {
     setError('');
     try {
       await request('connect', { venue, ...credentials });
-      form.reset();
-      setExpanded(false);
+      if (form.isConnected) form.reset();
       await reload();
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
@@ -77,19 +74,16 @@ export function VenueConnection({ venue }) {
   return <div className="venue-connection">
     {connected ? <div className="venue-connected"><span className="positive">Connected</span>
       <button className="button secondary compact" disabled={busy} onClick={disconnect}>Disconnect</button></div>
-      : <div className="venue-credential-preview">
-        <p className="venue-connection-note">{schema.credential}</p>
-        <button className="button secondary compact" type="button" onClick={() => setExpanded(value => !value)} aria-expanded={expanded}>
-          {expanded ? 'Hide connection form' : 'Connect ' + venueName(venue)}</button>
-      </div>}
-    {expanded && !connected && (venue === 'reya' ? <ReyaConnection /> : <form className="connection-form" autoComplete="off" onSubmit={submit}>
+      : <div className="venue-connection-reveal" aria-label={schema.credential}>
+        {venue === 'reya' ? <ReyaConnection /> : <form className="connection-form" autoComplete="off" onSubmit={submit}>
       <p className="notice">{schema.help}</p>
       {schema.fields.map(([name, label, type = 'text', defaultValue]) => <label className="form-field" key={name}>
         <span>{label}</span><input required type={type} name={name} defaultValue={defaultValue}
           autoCapitalize="none" spellCheck={false} autoComplete={type === 'password' ? 'new-password' : 'off'} />
       </label>)}
       <button className="button compact" disabled={busy}>{busy ? 'Verifying…' : 'Verify & connect'}</button>
-    </form>)}
+    </form>}
+      </div>}
     {error && <p className="notice" role="alert">{error}</p>}
   </div>;
 }

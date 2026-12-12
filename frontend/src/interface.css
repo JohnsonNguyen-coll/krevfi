@@ -280,3 +280,35 @@
 .radar-net-details dd { margin: 0; text-align: right; }
 .radar-fee-inputs { display: grid; gap: .5rem; margin: .75rem 0; }
 .radar-fee-inputs .form-field { min-width: 8rem; }
+
+.venue-connection-reveal, .funding-chart-dialog[open] {
+  animation: panel-reveal 180ms ease-out both;
+}
+
+@keyframes panel-reveal {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.funding-chart-dialog {
+  padding: 0;
+  width: min(760px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #191618;
+  color: var(--ink);
+}
+.funding-chart-dialog::backdrop { background: rgb(9 8 10 / 75%); }
+.funding-chart-dialog header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(16px, 4vw, 28px);
+}
+.funding-chart-dialog header h2 { margin: 0; }
+.funding-chart-dialog header p { margin: 6px 0 0; color: var(--muted); }
+.funding-chart-dialog .notice { margin: 16px; }
+.funding-chart-dialog .real-chart svg { max-height: 260px; }
+body:has(.funding-chart-dialog[open]) { overflow: hidden; }
