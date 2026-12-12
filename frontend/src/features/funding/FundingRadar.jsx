@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Asset, Venue } from '../../components/MarketIdentity.jsx';
-import { compareFunding, day, localInput, percent, presetRanges, valueTone } from '../../markets.js';
+import { compareFunding, day, fundingAssets, localInput, percent, presetRanges, valueTone } from '../../markets.js';
 import { AssetSelect } from '../../components/AssetSelect.jsx';
 import { VenueSelect } from '../../components/VenueSelect.jsx';
 import { pageCount, Pagination } from '../../components/Pagination.jsx';
@@ -10,6 +10,7 @@ import { rollingRange, useFundingRates } from './useFundingRates.js';
 import { useFundingScan } from './useFundingScan.js';
 
 const pageSize = 10;
+const radarAssets = new Map(fundingAssets.map(asset => [asset.id, asset]));
 
 export function FundingRadar({ active, create, asset, setAsset, marketCatalog }) {
   const [period, setPeriod] = useState('7D');
@@ -24,7 +25,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
   const [page, setPage] = useState(0);
 
   const days = period === 'Custom' ? null : presetRanges.find(option => option.label === period).days;
-  const filteredAsset = currentRates ? currentAsset ?? (asset || 'NVDA') : asset;
+  const filteredAsset = currentRates ? currentAsset ?? (asset || fundingAssets[0].id) : asset;
   const allAssets = !currentRates && !asset;
   const ready = active && Boolean(days || range);
   const single = useFundingRates({
@@ -73,7 +74,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
 
   return <>
     <section className="app-title"><div><p className="eyebrow">Funding arbitrage</p><h1>Funding Radar</h1>
-      <p>Compare funding history and current rates across venues.</p></div><button className="button" onClick={() => create()}>Create Bot</button></section>
+      <p>Compare BTC, ETH and SOL funding across venues.</p></div><button className="button" onClick={() => create()}>Create Bot</button></section>
     <section className="terminal-panel">
       <div className="toolbar radar-views" role="group" aria-label="Funding view">
         <button className="chip" aria-pressed={!currentRates} onClick={() => setCurrentRates(false)}>Historical APR</button>
@@ -92,7 +93,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
           }}>Custom</button>
         </div>}
         <VenueSelect filter value={venue} onChange={value => { setVenue(value); setPage(0); setChartPair(null); }} />
-        <AssetSelect className="radar-asset" marketCatalog={marketCatalog} value={filteredAsset} includeAll={!currentRates}
+        <AssetSelect className="radar-asset" marketCatalog={radarAssets} value={filteredAsset} includeAll={!currentRates}
           onChange={value => {
             if (currentRates) setCurrentAsset(value);
             else setAsset(value);

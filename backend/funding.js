@@ -1,14 +1,11 @@
-import { assets, day, fundingVenues } from '../frontend/src/markets.js';
+import { day, fundingAssets, fundingVenues } from '../frontend/src/markets.js';
 
 import { currentSources, loadMarketCatalog, nativeSources } from './fundingSources.js';
 
 const cache = new Map();
 const currentCache = new Map();
 const scanCache = new Map();
-const scanMarkets = new Map();
-const scanPageSize = 4;
 const fundingVenueIds = new Set(fundingVenues.map(venue => venue.id));
-const validAsset = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 export function normalizeHistory(raw, start, end, now = Date.now(), periodMinutes = 60) {
   const interval = periodMinutes * 60_000;
   const bucket = new Map();
@@ -58,22 +55,6 @@ function historicalSeries(market, start, end) {
   return records;
 }
 
-function marketsForScan(start, end) {
-  const key = [start, end].join(':');
-  const now = Date.now();
-  for (const [entry, value] of scanMarkets) if (value.expires <= now) scanMarkets.delete(entry);
-  const existing = scanMarkets.get(key);
-  if (existing) return existing.markets;
-  const markets = loadMarketCatalog().then(catalog => [...catalog.values()].map(asset => ({
-    ...asset, sourceCount: asset.venues.filter(venue => nativeSources[venue]).length,
-  })).filter(asset => asset.sourceCount >= 2).sort((a, b) => b.sourceCount - a.sourceCount || a.id.localeCompare(b.id)));
-  if (scanMarkets.size < 50) {
-    scanMarkets.set(key, { markets, expires: now + 600_000 });
-    markets.catch(() => scanMarkets.delete(key));
-  }
-  return markets;
-}
-
 async function scanHistorical(start, end, offset) {
   const now = Date.now();
   const key = [start, end, offset].join(':');
@@ -82,13 +63,11 @@ async function scanHistorical(start, end, offset) {
   if (existing) return existing.result;
 
   const result = (async () => {
-    const candidates = await marketsForScan(start, end);
-    const batch = candidates.slice(offset, offset + scanPageSize);
+    const batch = fundingAssets.slice(offset);
     const series = (await Promise.all(batch.map(asset => historicalSeries(asset, start, end)))).flat()
       .filter(row => row.coverage === 'complete')
       .map(({ events, ...row }) => ({ ...row, settledTotal: events.reduce((sum, event) => sum + event.rate, 0) }));
-    const scanned = Math.min(candidates.length, offset + batch.length);
-    return { start, end, series, scanned, total: candidates.length, nextOffset: scanned < candidates.length ? scanned : null };
+    return { start, end, series, scanned: fundingAssets.length, total: fundingAssets.length, nextOffset: null };
   })();
   if (scanCache.size < 250) {
     scanCache.set(key, { result, expires: now + 180_000 });
@@ -132,11 +111,9 @@ export async function fundingResponse(request, response, next, getLiveRate) {
     try { return send(200, { assets: [...(await loadMarketCatalog()).values()] }); }
     catch { return send(503, { error: 'Market listings are unavailable.' }); }
   }
-  const asset = url.searchParams.get('asset') ?? 'NVDA';
   const isCurrent = url.pathname === '/api/funding/current';
   const start = Date.parse(url.searchParams.get('start'));
   const end = Date.parse(url.searchParams.get('end'));
-  if (!validAsset.test(asset)) return send(400, { error: 'Choose a valid market.' });
   if (!isCurrent && (!Number.isFinite(start) || !Number.isFinite(end) || start >= end || end > Date.now() + 60_000
       || end - start > 30 * day)) {
     return send(400, { error: 'Choose a valid market and a past date range of up to 30 days.' });
@@ -147,8 +124,9 @@ export async function fundingResponse(request, response, next, getLiveRate) {
     try { return send(200, await scanHistorical(start, end, offset)); }
     catch { return send(503, { error: 'The funding scan could not load market listings.' }); }
   }
-  const market = assets.find(row => row.id === asset) ?? (await loadMarketCatalog().catch(() => undefined))?.get(asset);
-  if (!market) return send(404, { error: 'This asset is unavailable in the current market listings.' });
+  const asset = url.searchParams.get('asset') ?? fundingAssets[0].id;
+  const market = fundingAssets.find(row => row.id === asset);
+  if (!market) return send(404, { error: 'Funding Radar supports BTC, ETH and SOL.' });
   if (isCurrent) {
     try { return send(200, await readCurrentRates(market, getLiveRate)); }
     catch { return send(503, { error: 'Current funding feeds are unavailable.' }); }

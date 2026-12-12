@@ -1,9 +1,10 @@
-import { fundingVenues } from '../frontend/src/markets.js';
+import { fundingAssets, fundingVenues } from '../frontend/src/markets.js';
 import WebSocket, { WebSocketServer } from 'ws';
 import { match } from './fundingSources.js';
 import { fundingStreamSources, normalizeStreamRate } from './fundingStreamSources.js';
 
 const streamPath = '/api/funding/stream';
+const radarAssetIds = new Set(fundingAssets.map(asset => asset.id));
 const heartbeatInterval = 20_000;
 const venueRetry = 5_000;
 const maxBufferedBytes = 64 * 1024;
@@ -122,7 +123,7 @@ export function registerFundingStream(server) {
     } catch { return; }
     if (url.pathname !== streamPath) return;
     const asset = url.searchParams.get('asset');
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(asset ?? '') || (origin && origin.host !== request.headers.host)) {
+    if (!radarAssetIds.has(asset) || (origin && origin.host !== request.headers.host)) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
