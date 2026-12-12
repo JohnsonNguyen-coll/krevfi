@@ -155,10 +155,14 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
               setChartPair(null);
             }} />
         </div>
-        {!currentRates && <button type="button" ref={estimateToggle} className="button compact radar-estimate-toggle"
-          aria-expanded={estimateOpen} aria-controls={estimatePanel} onClick={() => setEstimateOpen(value => !value)}>
-          Estimate profit <span className="select-caret" aria-hidden="true" />
-        </button>}
+        {!currentRates && <div className="radar-actions">
+          <button type="button" className="button secondary compact" disabled={!historyReady || (!!candidates.length && !costs)}
+            onClick={refreshResults}>Refresh results</button>
+          <button type="button" ref={estimateToggle} className="button compact radar-estimate-toggle"
+            aria-expanded={estimateOpen} aria-controls={estimatePanel} onClick={() => setEstimateOpen(value => !value)}>
+            Estimate profit <span className="select-caret" aria-hidden="true" />
+          </button>
+        </div>}
       </div>
       {currentRates ? <CurrentFundingRates result={result} error={error} asset={filteredAsset} venue={venue} marketCatalog={marketCatalog} /> : <>
         {period === 'Custom' && <form className="custom-range" onSubmit={applyRange}>
@@ -175,10 +179,6 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
             estimateToggle.current?.focus();
           }} />
         </div>
-        {(allAssets && scan?.total != null || !!costs) && <div className="toolbar radar-results">
-          {allAssets && scan?.total != null && <p className="table-meta">{scan.scanned} of {scan.total} featured assets checked{costs ? ' · ' + rows.length + ' pairs passed the order-book check' : ''}</p>}
-          {historyReady && <button type="button" className="chip" onClick={refreshResults}>Refresh results</button>}
-        </div>}
         {result?.decibelPending && <p className="table-meta" role="status">Syncing Decibel funding from Aptos…</p>}
         {rows.length > 0 ? <div className="table-scroll"><table className="radar-table">
           <thead><tr><th>Asset</th><th>Long venue</th><th>Long funding</th><th>Short venue</th><th>Short funding</th><th>Funding gap</th><th>Historical APR</th><th aria-sort={costs ? 'descending' : undefined}>Est. net profit</th>
