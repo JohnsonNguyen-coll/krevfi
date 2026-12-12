@@ -5,11 +5,12 @@ import { pageCount, Pagination } from './Pagination.jsx';
 const pageSize = 8;
 const normalize = text => text.toLowerCase().normalize('NFKD').replace(/\p{Diacritic}/gu, '');
 
-export function SearchSelect({ label, placeholder, options, value, onChange, renderOption, disabled, className = '' }) {
+export function SearchSelect({ label, placeholder, options, value, onChange, renderOption, disabled, className = '', paginated = true }) {
   const id = useId();
   const trigger = useRef(null);
   const panel = useRef(null);
   const search = useRef(null);
+  const optionList = useRef(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -18,7 +19,9 @@ export function SearchSelect({ label, placeholder, options, value, onChange, ren
   const term = normalize(query.trim());
   const matches = options.filter(option => normalize(option.id + ' ' + (option.name ?? '')).includes(term));
   const current = Math.min(page, pageCount(matches.length, pageSize) - 1);
-  const visible = matches.slice(current * pageSize, (current + 1) * pageSize);
+  const start = paginated ? current * pageSize : 0;
+  const end = paginated ? Math.min(start + pageSize, matches.length) : matches.length;
+  const visible = paginated ? matches.slice(start, end) : matches;
   const list = id + '-options';
 
   function place() {
@@ -73,10 +76,11 @@ export function SearchSelect({ label, placeholder, options, value, onChange, ren
     if (disabled) return;
     setQuery('');
     const index = options.findIndex(option => option.id === value);
-    setPage(Math.max(0, Math.floor(index / pageSize)));
+    if (paginated) setPage(Math.max(0, Math.floor(index / pageSize)));
     setActive(null);
     place();
     panel.current.showPopover();
+    if (!paginated) optionList.current.scrollTop = 0;
     setOpen(true);
     search.current?.focus();
   }
@@ -101,11 +105,11 @@ export function SearchSelect({ label, placeholder, options, value, onChange, ren
     if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
     event.preventDefault();
     const step = event.key === 'ArrowDown' ? 1 : -1;
-    let index = active ?? (step > 0 ? current * pageSize - 1 : Math.min((current + 1) * pageSize, matches.length));
+    let index = active ?? (step > 0 ? start - 1 : end);
     do { index += step; } while (matches[index]?.disabled);
     if (!matches[index]) return;
     setActive(index);
-    setPage(Math.floor(index / pageSize));
+    if (paginated) setPage(Math.floor(index / pageSize));
   }
 
   function changePage(next) {
@@ -135,11 +139,16 @@ export function SearchSelect({ label, placeholder, options, value, onChange, ren
           aria-autocomplete="list" aria-expanded={open} aria-controls={list} placeholder={'Search ' + label.toLowerCase()}
           autoComplete="off" value={query} onKeyDown={handleKey}
           aria-activedescendant={active === null ? undefined : list + '-' + active}
-          onChange={event => { setQuery(event.target.value); setPage(0); setActive(null); }} />
+          onChange={event => {
+            setQuery(event.target.value);
+            setPage(0);
+            setActive(null);
+            if (!paginated) optionList.current.scrollTop = 0;
+          }} />
       </div>
-      <div className="select-options" role="listbox" aria-label={label} id={list}>
+      <div ref={optionList} className="select-options" role="listbox" aria-label={label} id={list}>
         {visible.map((option, index) => {
-          const item = current * pageSize + index;
+          const item = start + index;
           return <button type="button" role="option" tabIndex={-1} key={option.id} id={list + '-' + item}
             className={item === active ? 'select-option focused' : 'select-option'}
             disabled={option.disabled} aria-selected={option.id === value}
@@ -150,7 +159,7 @@ export function SearchSelect({ label, placeholder, options, value, onChange, ren
         })}
       </div>
       {!matches.length && <p className="select-empty" role="status">No matches found.</p>}
-      <Pagination page={current} size={pageSize} total={matches.length} setPage={changePage} label={label} />
+      {paginated && <Pagination page={current} size={pageSize} total={matches.length} setPage={changePage} label={label} />}
     </div>
   </div>;
 }
