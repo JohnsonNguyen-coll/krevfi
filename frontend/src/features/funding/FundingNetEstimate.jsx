@@ -5,9 +5,9 @@ import { Venue } from '../../components/MarketIdentity.jsx';
 import { Modal } from '../../components/Modal.jsx';
 
 export function FundingEstimateForm({ initial, onEstimate }) {
-  const [capital, setCapital] = useState(String(initial?.capital ?? 1000));
-  const [hours, setHours] = useState(String(initial?.hours ?? 168));
-  const [slippage, setSlippage] = useState(String(initial?.slippageBps ?? 25));
+  const [capital, setCapital] = useState(String(initial.capital));
+  const [hours, setHours] = useState(String(initial.hours));
+  const [slippage, setSlippage] = useState(String(initial.slippageBps));
   return <form className="toolbar radar-estimate-form" onSubmit={event => {
       event.preventDefault();
       onEstimate({ capital: Number(capital), hours: Number(hours), slippageBps: Number(slippage) });

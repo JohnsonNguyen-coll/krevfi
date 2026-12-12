@@ -25,11 +25,10 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
   const [chartPair, setChartPair] = useState(null);
   const [netPair, setNetPair] = useState(null);
   const [page, setPage] = useState(0);
-  const [estimate, setEstimate] = useState(null);
+  const [estimate, setEstimate] = useState({ capital: 1000, hours: 168, slippageBps: 25, revision: 0 });
   const [estimateOpen, setEstimateOpen] = useState(false);
   const estimatePanel = useId();
   const estimateToggle = useRef(null);
-  const [sortNet, setSortNet] = useState(false);
   const [feeOverrides, setFeeOverrides] = useState({});
 
   const days = period === 'Custom' ? null : presetRanges.find(option => option.label === period).days;
@@ -81,13 +80,14 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
   const chartMarket = allAssets && chartRow && chartData
     ? compareFunding(chartData.series, chartData.start, chartData.end).find(row => rowKey(row) === chartPair)
     : allAssets ? null : chartRow;
-  const costs = useRadarCosts(active && !currentRates, rows, estimate);
-  const scenario = estimate && result ? { ...estimate, historyMs: result.end - result.start } : null;
+  const historyReady = !allAssets || scan?.complete || Boolean(error);
+  const costs = useRadarCosts(active && !currentRates && historyReady, rows, estimate);
+  const scenario = result ? { ...estimate, historyMs: result.end - result.start } : null;
   const estimates = new Map(rows.map(row => {
     const key = rowKey(row);
     return [key, netEstimate(costs?.get(key), row, scenario, feeOverrides[key])];
   }));
-  const ranked = sortNet && costs ? [...rows].sort((a, b) => {
+  const ranked = costs ? [...rows].sort((a, b) => {
     const first = estimates.get(rowKey(a))?.net;
     const second = estimates.get(rowKey(b))?.net;
     if (first == null) return second == null ? 0 : 1;
@@ -132,9 +132,9 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
               setChartPair(null);
             }} />
         </div>
-        {!currentRates && <button type="button" ref={estimateToggle} className="radar-estimate-toggle"
+        {!currentRates && <button type="button" ref={estimateToggle} className="button compact radar-estimate-toggle"
           aria-expanded={estimateOpen} aria-controls={estimatePanel} onClick={() => setEstimateOpen(value => !value)}>
-          {estimate ? 'Edit estimate' : 'Estimate profit'} <span className="select-caret" aria-hidden="true" />
+          Estimate profit <span className="select-caret" aria-hidden="true" />
         </button>}
       </div>
       {currentRates ? <CurrentFundingRates result={result} error={error} asset={filteredAsset} venue={venue} marketCatalog={marketCatalog} /> : <>
@@ -146,8 +146,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
         </form>}
         <div id={estimatePanel} hidden={!estimateOpen}>
           <FundingEstimateForm initial={estimate} onEstimate={values => {
-            setEstimate(previous => ({ ...values, revision: (previous?.revision ?? 0) + 1 }));
-            setSortNet(true);
+            setEstimate(previous => ({ ...values, revision: previous.revision + 1 }));
             setPage(0);
             setEstimateOpen(false);
             estimateToggle.current?.focus();
@@ -160,8 +159,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
         </div>}
         {result?.decibelPending && <p className="table-meta" role="status">Syncing Decibel funding from Aptos…</p>}
         {rows.length > 0 ? <div className="table-scroll"><table className="radar-table">
-          <thead><tr><th>Asset</th><th>Long venue</th><th>Long funding</th><th>Short venue</th><th>Short funding</th><th>Funding gap</th><th>Historical APR</th><th aria-sort={sortNet && costs ? 'descending' : 'none'}><button type="button" className="chip" disabled={!estimate}
-            aria-pressed={sortNet} onClick={() => { setSortNet(value => !value); setPage(0); }}>Est. net profit</button></th>
+          <thead><tr><th>Asset</th><th>Long venue</th><th>Long funding</th><th>Short venue</th><th>Short funding</th><th>Funding gap</th><th>Historical APR</th><th aria-sort={costs ? 'descending' : undefined}>Est. net profit</th>
             <th>Max size / leg</th><th>Action</th></tr></thead>
           <tbody>{visible.map(row => <tr key={rowKey(row)}><td><Asset id={row.asset} data={marketCatalog.get(row.asset)} full /></td>
             <td title={row.long.symbol}><Venue id={row.long.venue} /></td><td className={'number ' + valueTone(row.long.total)}>{percent(row.long.total, 4)}</td>
