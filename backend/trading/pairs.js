@@ -2,8 +2,21 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { dec, prepareLeg, sameQuantity, validateBook, walk } from './book.js';
 
 const equities = ['NVDA', 'TSLA', 'AAPL', 'MSFT'];
-const mixed = [...equities, 'BTC', 'ETH', 'SOL'];
-export const tradeAssets = { lighter: mixed, reya: mixed, decibel: mixed, bullet: mixed, ondo: equities, qfex: equities, tradexyz: equities, arcus: mixed, risex: mixed, txflow: mixed };
+const core = [...equities, 'BTC', 'ETH', 'SOL'];
+const additionalEquities = ['AMZN', 'GOOGL', 'META', 'AMD', 'COIN', 'MSTR', 'NFLX', 'PLTR'];
+const additionalCrypto = ['XRP', 'DOGE', 'BNB', 'HYPE', 'ADA', 'AVAX', 'LINK', 'SUI', 'APT', 'LTC', 'ZEC', 'UNI', 'AAVE'];
+export const tradeAssets = {
+  lighter: [...core, ...additionalEquities, ...additionalCrypto],
+  reya: [...core, 'AMZN', 'GOOGL', 'XRP', 'DOGE', 'BNB', 'HYPE', 'SUI', 'AAVE'],
+  decibel: core,
+  bullet: [...core, 'XRP', 'DOGE', 'HYPE', 'ZEC', 'UNI'],
+  ondo: [...equities, ...additionalEquities, 'XRP', 'BNB', 'HYPE', 'LINK', 'SUI', 'ZEC', 'AAVE'],
+  qfex: [...equities, ...additionalEquities],
+  tradexyz: [...equities, ...additionalEquities],
+  arcus: [...core, ...additionalEquities, 'XRP', 'DOGE', 'BNB', 'HYPE', 'ADA', 'AVAX', 'LINK', 'SUI', 'ZEC', 'UNI', 'AAVE'],
+  risex: [...core, 'AMZN', 'GOOGL', 'META', 'AMD', 'MSTR', 'PLTR', 'XRP', 'DOGE', 'BNB', 'HYPE', 'LINK', 'ZEC', 'AAVE'],
+  txflow: [...core, ...additionalEquities.filter(asset => asset !== 'NFLX'), ...additionalCrypto],
+};
 export const active = position => !['closed', 'no_fill'].includes(position.status);
 const orderId = () => randomBytes(16).toString('hex');
 const closeFollowUpWindow = 15_000;

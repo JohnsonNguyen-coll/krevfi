@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { appRoutes, followAppLink, navigateApp } from '../../appRoutes.js';
-import { estimatePlatformFee } from '../../markets.js';
+import { assetInfo, estimatePlatformFee, venues } from '../../markets.js';
 import { AssetSelect } from '../../components/AssetSelect.jsx';
 import { OrderQuote } from './OrderQuote.jsx';
 import { TradeLeg } from './TradeLeg.jsx';
@@ -8,8 +8,19 @@ import { TradeSummary } from './TradeSummary.jsx';
 import { TradingAccess, useTrading } from './TradingSession.jsx';
 
 export function PairTrade({ draft, update, marketCatalog }) {
-  const { long, short, asset, size, spread } = draft;
+  const { asset, size, spread } = draft;
   const { account, config, authenticated, request, reload, applyPosition } = useTrading();
+  const assetsByVenue = config?.assetsByVenue ?? {};
+  const venueCounts = new Map();
+  for (const assets of Object.values(assetsByVenue)) {
+    for (const id of assets) venueCounts.set(id, (venueCounts.get(id) ?? 0) + 1);
+  }
+  const tradeCatalog = new Map([...venueCounts]
+    .filter(([, count]) => count >= 2)
+    .map(([id]) => [id, marketCatalog.get(id) ?? assetInfo(id)]));
+  const eligibleVenues = venues.filter(venue => assetsByVenue[venue.id]?.includes(asset));
+  const long = eligibleVenues.some(venue => venue.id === draft.long) ? draft.long : '';
+  const short = eligibleVenues.some(venue => venue.id === draft.short) ? draft.short : '';
   const [slippageBps, setSlippageBps] = useState('25');
   const [automatic, setAutomatic] = useState(false);
   const [hold, setHold] = useState('60');
@@ -82,8 +93,12 @@ export function PairTrade({ draft, update, marketCatalog }) {
         </div>
         </fieldset>
         <fieldset className="trade-parameters" disabled={busy}>
-        <div className="form-field"><span>Asset</span><AssetSelect marketCatalog={marketCatalog} value={asset}
-          disabled={busy} onChange={asset => edit({ asset })} /></div>
+        <div className="form-field"><span>Asset</span><AssetSelect marketCatalog={tradeCatalog} value={asset}
+          disabled={busy || !tradeCatalog.size} onChange={asset => edit({
+            asset,
+            long: assetsByVenue[long]?.includes(asset) ? long : '',
+            short: assetsByVenue[short]?.includes(asset) ? short : '',
+          })} /></div>
         <label className="form-field"><span>Target USD per leg</span><input type="number" min="1" step="any" value={size}
           onChange={event => edit({ size: event.target.value })} /></label>
         <label className="form-field"><span>Max slippage, bps</span><input type="number" min="1" max="200" value={slippageBps}
@@ -96,8 +111,8 @@ export function PairTrade({ draft, update, marketCatalog }) {
         </>}
       </fieldset>
         <div className="pair-grid trade-legs">
-          <TradeLeg side="long" venue={long} exclude={short} disabled={busy} onChange={long => edit({ long })} />
-          <TradeLeg side="short" venue={short} exclude={long} disabled={busy} onChange={short => edit({ short })} />
+          <TradeLeg availableVenues={eligibleVenues} side="long" venue={long} exclude={short} disabled={busy} onChange={long => edit({ long })} />
+          <TradeLeg availableVenues={eligibleVenues} side="short" venue={short} exclude={long} disabled={busy} onChange={short => edit({ short })} />
         </div>
       </section>
       <TradeSummary asset={asset} market={marketCatalog.get(asset)} size={size} fee={fee} funding={funding}
