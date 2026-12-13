@@ -16,6 +16,7 @@ export function DecibelConnection() {
   const [wallet, setWallet] = useState('');
   const owner = addresses.includes(wallet) ? wallet : addresses[0];
   if (!ready && !owner) return <p role="status">Loading wallet…</p>;
+  if (!owner) return <p role="status">Sign in with the Ethereum wallet you use on Decibel.</p>
   return <DecibelForm key={[user?.id, login, owner].join(':')} {...{ owner, addresses, setWallet }} />;
 }
 
@@ -24,13 +25,11 @@ export function DecibelForm({ owner, addresses, setWallet }) {
   const [accounts, setAccounts] = useState(null);
   const [lookupError, setLookupError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [manual, setManual] = useState(!owner);
   const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!owner || manual) return;
     let active = true;
     setAccounts(null);
     setLookupError('');
@@ -47,23 +46,17 @@ export function DecibelForm({ owner, addresses, setWallet }) {
       if (active) { setLookupError(failure.message); setAccounts([]); }
     });
     return () => { active = false; };
-  }, [owner, request, attempt, manual]);
+  }, [owner, request, attempt]);
 
   async function connect(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !selected) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
-    const subaccount = manual ? fields.get('subaccount').trim() : selected;
-    const apiWalletAddress = fields.get('apiWalletAddress').trim();
-    if (!aptos(subaccount)) return setError('Enter a valid trading subaccount from Decibel Accounts.');
-    if (apiWalletAddress && !aptos(apiWalletAddress)) return setError('Copy the wallet address from Decibel API settings.');
-    if (subaccount.toLowerCase() === apiWalletAddress.toLowerCase())
-      return setError('The trading account and API wallet must have different addresses.');
     setBusy(true);
     setError('');
     try {
-      await request('connect', { venue: 'decibel', subaccount, apiWalletAddress,
+      await request('connect', { venue: 'decibel', subaccount: selected,
         apiWalletKey: fields.get('apiWalletKey').trim(), consent: fields.has('consent') });
       form.reset();
       await reload();
@@ -71,7 +64,7 @@ export function DecibelForm({ owner, addresses, setWallet }) {
     finally { setBusy(false); }
   }
 
-  const loading = !manual && !accounts;
+  const loading = !accounts;
   const count = accounts?.length ?? 0;
   return <form className="connection-form decibel-form" autoComplete="off" onSubmit={connect}
     onChange={() => setError('')}>
@@ -80,43 +73,31 @@ export function DecibelForm({ owner, addresses, setWallet }) {
         options={addresses.map(id => ({ id, name: short(id) }))} renderOption={row => row.name} />
     </div>}
     <div className="form-field">
-      <div className="decibel-line"><span>Trading account</span>
-        {owner && <button type="button" disabled={busy} onClick={() => {
-          setManual(!manual); setError(''); setAccounts(null); setSelected('');
-        }}>{manual ? 'Select account' : 'Enter manually'}</button>}
-      </div>
-      {manual ? <input name="subaccount" aria-label="Decibel subaccount address" required disabled={busy}
-        spellCheck={false} autoCapitalize="none" /> :
-        <SearchSelect label="Trading account" options={accounts ?? []} value={selected}
+      <span>Trading account</span>
+      <SearchSelect label="Trading account" options={accounts ?? []} value={selected}
           disabled={busy || !count} placeholder={loading ? 'Finding accounts…' : lookupError ? 'Lookup unavailable'
             : count ? 'Choose account' : 'No accounts found'}
           onChange={id => { setSelected(id); setError(''); }}
-          renderOption={row => <span className="decibel-option" title={row.id}>{row.primary ? 'Primary account' : 'Subaccount'} <small>{short(row.id)}</small></span>} />}
-      {manual ? <small>Copy the address from <a href="https://app.decibel.trade/accounts" target="_blank" rel="noreferrer">Decibel Accounts</a> under Subaccounts.</small> :
-        <div className="decibel-line" role="status"><small>{loading ? short(owner) : lookupError ||
-          (count ? count + (count === 1 ? ' account' : ' accounts') + ' · ' + short(owner) : 'No trading accounts for ' + short(owner))}</small>
+          renderOption={row => <span className="decibel-option" title={row.id}>{row.primary ? 'Primary account' : 'Subaccount'} <small>{short(row.id)}</small></span>} />
+      <div className="decibel-line" role="status"><small>{loading ? short(owner) : lookupError ||
+          (count ? count + (count === 1 ? ' account' : ' accounts') + ' · ' + short(owner) : 'No accounts for ' + short(owner) + '. Check your Decibel wallet.')}</small>
           {!loading && <button type="button" disabled={busy} onClick={() => {
             setAccounts(null); setSelected(''); setError(''); setAttempt(attempt + 1);
           }}>{count ? 'Refresh' : 'Retry'}</button>}
-        </div>}
+      </div>
     </div>
     <div className="decibel-line decibel-title"><strong>API wallet</strong>
       <a href="https://app.decibel.trade/api" target="_blank" rel="noreferrer">Decibel API settings</a>
     </div>
-    <div className="decibel-fields">
-      <label className="form-field"><span>API wallet address <small>· Optional</small></span>
-        <input disabled={busy} name="apiWalletAddress" spellCheck={false} autoCapitalize="none" />
-      </label>
-      <label className="form-field"><span>Trading API wallet key</span>
-        <input type="password" name="apiWalletKey" required disabled={busy} autoComplete="new-password" />
-      </label>
-    </div>
-    <small>Leave the address blank to derive it from the API key. Never enter your main wallet key. Keep APT in the API wallet for gas.</small>
-    <label className="decibel-consent" key={(manual ? 'manual' : selected) + attempt}>
-      <input type="checkbox" name="consent" required disabled={busy} />
+    <label className="form-field"><span>Trading API wallet key</span>
+      <input type="password" name="apiWalletKey" required disabled={busy || !selected} autoComplete="new-password" />
+    </label>
+    <small>Never enter your main wallet key. Keep APT in the API wallet for gas.</small>
+    <label className="decibel-consent" key={selected + attempt}>
+      <input type="checkbox" name="consent" required disabled={busy || !selected} />
       <span>I authorize Krevfi to store my encrypted API key and trade on this account. Trading can cause losses.</span>
     </label>
     {error && <p className="negative" role="alert">{error}</p>}
-    <button className="button compact" disabled={busy || (!manual && !selected)}>{busy ? 'Verifying…' : 'Connect API'}</button>
+    <button className="button compact" disabled={busy || !selected}>{busy ? 'Verifying…' : 'Connect API'}</button>
   </form>;
 }
