@@ -19,7 +19,7 @@ const credentialsByVenue = {
     fields: [['ownerAddress', 'Bullet main account address'], ['delegateSeed', 'Bullet delegate seed (64 hex characters)', 'password']],
   },
   decibel: {},
-  qfex: { help: 'Use a primary-account API key with Execute orders, View orders, View positions and View balance permissions.', fields: [['publicKey', 'API public key'], ['secret', 'API secret', 'password']] },
+  qfex: { help: 'Use a primary-account API key with Execute orders, View orders, View positions and View balance permissions. Leave Deposit and withdraw off.', fields: [['publicKey', 'API public key'], ['secret', 'API secret', 'password']] },
   tradexyz: { help: 'Authorize a named Hyperliquid API wallet and enter its separate key.', fields: [['account', 'Trading account address'], ['agentKey', 'API wallet key', 'password']] },
   arcus: { help: 'Register a trade-only Ed25519 key with Arcus. The account must have Arcus trading access.', fields: [['address', 'Arcus wallet address'], ['accountIndex', 'Subaccount index', 'text', '0'], ['seed', 'Ed25519 trading key', 'password']] },
   txflow: { help: 'Approve a TxFlow trading agent for your wallet first.', fields: [['account', 'TxFlow wallet address'], ['agentKey', 'TxFlow agent key', 'password']] },

@@ -1,4 +1,4 @@
-import { ConnectionError } from './connectionErrors.js';
+import { ConnectionError, connectionFailure } from './connectionErrors.js';
 import { qfexProductCategory, referenceAssetTicker } from '../referenceMarkets.js';
 import { createHmac, randomBytes } from 'node:crypto';
 import WebSocket from 'ws';
@@ -12,16 +12,27 @@ function sign({ publicKey, secret }) {
   return { public_key: publicKey, nonce, unix_ts, signature };
 }
 
-export function qfexAdapter(network) {
+const socketErrors = new Map([
+  ['PermissionDenied', ['QFEX denied WebSocket access. Check permissions and account scope.', 'qfex_ws_permission', 403]],
+  ['RateLimited', ['QFEX rate limit reached. Retry shortly.', 'qfex_rate_limit', 429]],
+  ['KycRequired', ['Complete identity verification on QFEX first.', 'qfex_kyc', 403]],
+  ['TncRequired', ['Review the latest terms on QFEX first.', 'qfex_terms', 403]],
+  ['ServerError', ['QFEX reported a server error. Retry shortly.', 'qfex_server', 502]],
+]);
+
+export function qfexAdapter(network, Socket = WebSocket) {
   const domain = network === 'mainnet' ? 'qfex.com' : 'qfex.io';
   const rest = 'https://api.' + domain;
   const wsUrl = 'wss://trade.' + domain + '/';
 
   function exchange(connection, handle) {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(wsUrl, { handshakeTimeout: 5000, maxPayload: 1_000_000 });
-      const timeout = setTimeout(() => finish(new Error('QFEX did not confirm the operation.')), 8000);
+      const ws = new Socket(wsUrl, { handshakeTimeout: 5000, maxPayload: 1_000_000 });
+      let settled = false;
+      const timeout = setTimeout(() => finish(new ConnectionError('QFEX WebSocket timed out.', 'qfex_ws_timeout', 504)), 8000);
       function finish(error, data) {
+        if (settled) return;
+        settled = true;
         clearTimeout(timeout);
         ws.terminate();
         if (error) reject(error);
@@ -29,15 +40,22 @@ export function qfexAdapter(network) {
       }
       const send = (type, params) => ws.send(JSON.stringify({ type, params }));
       ws.on('open', () => send('auth', { hmac: sign(connection) }));
-      ws.on('error', () => finish(new Error('QFEX WebSocket is unavailable.')));
-      ws.on('close', () => finish(new Error('QFEX closed the connection.')));
+      ws.on('error', () => finish(new ConnectionError('Cannot reach the QFEX trading WebSocket.', 'qfex_ws_unavailable', 502)));
+      ws.on('close', () => finish(new ConnectionError('QFEX closed the trading WebSocket before confirmation.', 'qfex_ws_closed', 502)));
       ws.on('message', raw => {
         try {
           const message = JSON.parse(raw);
-          if (message.err || message.authenticated === false) throw new Error('QFEX declined the request.');
+          if (message.err) {
+            // QFEX may echo the original request. Never forward raw errors.
+            const details = socketErrors.get(message.err.error_code);
+            return finish(details ? new ConnectionError(...details)
+              : new ConnectionError('QFEX rejected the WebSocket request.', 'qfex_ws_rejected'));
+          }
+          if (message.authenticated === false) return finish(new ConnectionError(
+            'QFEX rejected WebSocket authentication. Check the key pair and network.', 'qfex_ws_auth'));
           handle(message, send, value => finish(null, value));
         } catch {
-          finish(new Error('QFEX could not confirm the request.'));
+          finish(new ConnectionError('Unexpected QFEX WebSocket response.', 'qfex_ws_response', 502));
         }
       });
     });
@@ -56,17 +74,41 @@ export function qfexAdapter(network) {
       typeof secret !== 'string' || secret.length < 8 || secret.length > 300) {
       throw new ConnectionError('Enter a QFEX API public key and secret.');
     }
-    const [positions, account] = await Promise.all([
-      authenticatedGet({ publicKey, secret }, '/user/positions'),
-      exchange({ publicKey, secret }, (message, send, done) => {
-        if (message.authenticated) send('subscribe', { channels: ['balances'] });
-        const balance = message.balance_response ?? (message.channel === 'v4_balances' && message.contents?.[0]);
-        const account = balance?.account_id ?? balance?.user_id;
-        if (typeof account === 'string' && account) done(account);
+    const credentials = { publicKey, secret };
+    async function read(path, permission) {
+      try {
+        const response = await authenticatedGet(credentials, path, { api_version: '2026-10-29' });
+        return response?.data ?? response;
+      } catch (error) {
+        if (error.message === 'Upstream HTTP 403') throw new ConnectionError(
+          'QFEX denied ' + permission + '. Check primary account access and IP restrictions.', 'qfex_permissions', 403);
+        if (error.message === 'Upstream HTTP 401') throw new ConnectionError(
+          'QFEX rejected REST authentication. Check the key pair and network.', 'qfex_rest_auth');
+        throw connectionFailure(error, 'qfex');
+      }
+    }
+
+    // A cold WebSocket balance snapshot may be empty. Use the explicit account list
+    // for identity and verify the trading socket independently without placing orders.
+    const [positions, balances] = await Promise.all([
+      read('/user/positions', 'View positions'),
+      read('/user/subaccounts/balance', 'View balance'),
+      exchange(credentials, (message, send, done) => {
+        if (message.authenticated === true) done(true);
       }),
     ]);
-    if ((positions.data ?? positions).balance?.available_balance == null) throw new ConnectionError('QFEX balance is unavailable.');
-    return account;
+    if (positions?.balance?.available_balance == null)
+      throw new ConnectionError('QFEX did not return an available balance.', 'qfex_balance', 502);
+    if (!Array.isArray(balances?.accounts))
+      throw new ConnectionError('Unexpected QFEX account list.', 'qfex_accounts', 502);
+    const primary = balances.accounts.filter(row => row?.is_master === true);
+    if (!primary.length) throw new ConnectionError(
+      'Select the primary account when creating the QFEX key.', 'qfex_primary');
+    const id = primary[0].account_id;
+    if (primary.length !== 1 || typeof id !== 'string' ||
+        !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) || /^0{8}-(?:0{4}-){3}0{12}$/.test(id))
+      throw new ConnectionError('QFEX did not identify a unique primary account.', 'qfex_identity', 502);
+    return id.toLowerCase();
   }
 
   async function market(id, liveBook) {
