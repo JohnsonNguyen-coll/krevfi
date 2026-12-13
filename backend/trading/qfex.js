@@ -194,13 +194,15 @@ export function qfexAdapter(network, Socket = WebSocket) {
         });
       }
       const order = message.order_response;
-      if (order?.client_order_id !== id) return;
+      if (!sent || order?.client_order_id !== id || order.symbol !== leg.symbol || (order.side && order.side !== leg.side.toUpperCase())) return;
       if (order.status === 'REJECTED') return done({ id: order.order_id, size: '0', rejected: true });
-      if (!['FILLED', 'CANCELLED', 'CANCELLED_STP'].includes(order.status)) return;
+      if (!['FILLED', 'CANCELLED', 'CANCELLED_STP', 'IOC_CANCELLED', 'IOC_PARTIALLY_FILLED', 'EXPIRED'].includes(order.status)) return;
       const total = dec(order.quantity);
       if (!total.eq(leg.quantity)) throw new Error('QFEX order quantity did not match the request.');
       const size = total.minus(order.quantity_remaining);
-      if (size.lt(0) || size.gt(leg.quantity)) throw new Error('Invalid QFEX fill size.');
+      if (!size.isFinite() || size.lt(0) || size.gt(leg.quantity) ||
+          (order.status === 'FILLED' && !size.eq(total)) ||
+          (order.status === 'IOC_PARTIALLY_FILLED' && (size.isZero() || size.eq(total)))) throw new Error('Invalid QFEX fill size.');
       done({ id: order.order_id, size: size.toFixed() });
     });
   }
@@ -218,9 +220,11 @@ export function qfexAdapter(network, Socket = WebSocket) {
           reduce_only: false, client_order_id: q.id });
       }
       const row = msg.order_response;
-      if (row?.client_order_id !== q.id || row.symbol !== q.symbol) return;
-      if (row.status === 'REJECTED') throw new Error('Rejected order.');
-      if (row.order_id) done(row.order_id);
+      if (!sent || row?.client_order_id !== q.id || row.symbol !== q.symbol || (cancel && q.receipt && row.order_id !== q.receipt)) return;
+      if (cancel && row.status === 'ACK') return;
+      const accepted = cancel ? ['CANCELLED', 'CANCELLED_STP', 'FILLED', 'EXPIRED'] : ['ACK', 'FILLED'];
+      if (!row.order_id || !accepted.includes(row.status)) throw new Error('Unconfirmed QFEX order.');
+      done(row.order_id);
     });
   }
   const postQuote = (c, q) => command(c, q, false);

@@ -27,7 +27,7 @@ function setup(t) {
       const message = JSON.parse(raw);
       fixture.commands.push(message.type);
       fixture.auth = message.params.hmac;
-      this.emit('message', JSON.stringify(fixture.reply));
+      this.emit('message', JSON.stringify(typeof fixture.reply === 'function' ? fixture.reply(message) : fixture.reply));
     }
     terminate() { this.emit('close'); }
   }
@@ -39,7 +39,7 @@ function setup(t) {
     return Response.json({ accounts: fixture.accounts }, { status: fixture.status });
   });
   const adapter = qfexAdapter('mainnet', FakeSocket);
-  return { fixture, id, credentials, verify: () => adapter.validate(credentials) };
+  return { adapter, fixture, id, credentials, verify: () => adapter.validate(credentials) };
 }
 
 test('QFEX accepts a zero balance without waiting for a WebSocket balance event', async t => {
@@ -103,4 +103,42 @@ test('QFEX reports rejected upgrades without sending any WebSocket frames', asyn
     assert.equal(fixture.destroyed, true);
     assert.deepEqual(fixture.commands, []);
   }
+});
+
+function tradingSocket(t, response) {
+  const ctx = setup(t);
+  ctx.fixture.reply = ({ type, params }) => {
+    if (type === 'auth') return { authenticated: true };
+    if (type === 'subscribe') return { subscribed: 'order_responses' };
+    ctx.fixture.payload = params;
+    return { order_response: { symbol: 'NVDA-USD', client_order_id: ctx.id, order_id: 'ticket', quantity: 4, ...response } };
+  };
+  return ctx;
+}
+
+for (const [status, remaining, expected] of [
+  ['IOC_PARTIALLY_FILLED', 3, '1'], ['IOC_CANCELLED', 4, '0'], ['FILLED', 0, '4'],
+]) test('QFEX IOC ' + status, async t => {
+  const { fixture, adapter, credentials, id } = tradingSocket(t, { status, quantity_remaining: remaining });
+  const result = await adapter.submit(credentials, { symbol: 'NVDA-USD', quantity: '4', side: 'sell', limit: '100' }, true, id);
+  assert.equal(result.size, expected);
+  assert.deepEqual(fixture.commands, ['auth', 'subscribe', 'add_order']);
+  assert.equal(fixture.payload.reduce_only, true);
+  assert.equal(fixture.payload.order_time_in_force, 'IOC');
+});
+
+test('QFEX maker requires an acknowledgment and cancels by receipt', async t => {
+  const { fixture, adapter, credentials, id } = tradingSocket(t, { status: 'ACK' });
+  const q = { id, symbol: 'NVDA-USD', quantity: '4', side: 'buy', price: '100' };
+  q.receipt = await adapter.postQuote(credentials, q);
+  assert.equal(fixture.payload.order_type, 'ALO');
+  const reply = fixture.reply;
+  fixture.reply = msg => {
+    const res = reply(msg);
+    if (res.order_response) res.order_response.status = msg.type === 'cancel_order' ? 'CANCELLED' : 'REJECTED_MARKET_CLOSED';
+    return res;
+  };
+  await adapter.cancelQuote(credentials, q);
+  assert.equal(fixture.payload.order_id, 'ticket');
+  await assert.rejects(adapter.postQuote(credentials, q));
 });
