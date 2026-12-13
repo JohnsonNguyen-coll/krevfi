@@ -14,7 +14,7 @@ test('Decibel distinguishes the signer, missing subaccount, grants and service e
   const grants = [];
   t.mock.method(globalThis, 'fetch', async url => {
     assert.ok(!String(url).includes(credentials.apiWalletKey));
-    return url.pathname.endsWith('/delegations') ? Response.json(grants)
+    return url.pathname === '/v1/view' ? Response.json([{ entries: grants }])
       : Response.json({ cross_available_to_trade: 0 }, { status });
   });
   await assert.rejects(adapter.validate({ ...credentials, subaccount: signer }), { code: 'decibel_signer_address' });
@@ -25,15 +25,23 @@ test('Decibel distinguishes the signer, missing subaccount, grants and service e
   await assert.rejects(verify(), { code: 'decibel_node_access', status: 502 });
   status = 200;
   await assert.rejects(verify(), { code: 'decibel_no_delegation' });
-  grants.push({ delegated_account: signer, permission_type: 'other' });
+  const permissions = [{ key: { __variant__: 'TradeSpotAllMarkets' }, value: { __variant__: 'Unlimited' } }];
+  const entry = { key: signer, value: { perms: { entries: permissions } } };
+  grants.push({ ...entry, key: account });
+  await assert.rejects(verify(), { code: 'decibel_no_delegation' });
+  grants.push(entry);
   await assert.rejects(verify(), { code: 'decibel_permission' });
-  grants[0].permission_type = 'TradePerpsAllMarkets';
-  grants[0].expiration_time_s = 1;
+  const value = { __variant__: 'UnlimitedUntilVia' };
+  permissions.unshift({ key: { __variant__: 'TradePerpsAllMarkets' }, value });
+  await assert.rejects(verify(), { code: 'decibel_response' });
+  value.expiration_time_s = '1';
   await assert.rejects(verify(), { code: 'decibel_expired' });
   assert.equal(store.putConnection.mock.callCount(), 0);
-  grants[0].expiration_time_s = null;
+  value.expiration_time_s = String(Math.floor(Date.now() / 1000) + 3600);
   await verify();
-  assert.equal(store.putConnection.mock.callCount(), 1);
+  permissions[0].value = { __variant__: 'UnlimitedVia' };
+  await verify();
+  assert.equal(store.putConnection.mock.callCount(), 2);
 });
 
 test('Decibel lookup only returns active subaccounts owned by the supplied address', async t => {
@@ -47,6 +55,19 @@ test('Decibel lookup only returns active subaccounts owned by the supplied addre
   });
   assert.deepEqual(await adapter.subaccounts(owner), [{ address, primary: true }]);
   await assert.rejects(adapter.subaccounts('invalid'), { code: 'decibel_owner' });
+});
+
+test('Decibel resolves a subaccount through its verified Aptos owner', async t => {
+  const owner = Account.generate().accountAddress.toString();
+  const address = Account.generate().accountAddress.toString();
+  const adapter = decibelAdapter('test');
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url.pathname.includes('/resource/')) return Response.json({ data: { owner } });
+    return Response.json(url.searchParams.get('owner') === owner
+      ? [{ primary_account_address: owner, subaccount_address: address }] : []);
+  });
+  assert.deepEqual(await adapter.subaccounts(address), [{ address, primary: false }]);
+  assert.deepEqual(await adapter.subaccounts(Account.generate().accountAddress.toString()), []);
 });
 
 test('shared connection failures distinguish storage, locks and provider errors without leaking raw details', async () => {

@@ -18,7 +18,7 @@ const credentialsByVenue = {
     fields: [['ownerAddress', 'Bullet main account address'], ['delegateSeed', 'Bullet delegate seed (64 hex characters)', 'password']],
   },
   decibel: {
-    help: 'Use a separate API wallet authorized for perps on this subaccount. Keep APT in the API wallet for gas.',
+    help: 'Copy the address from the Subaccounts section in Decibel Accounts. Use a separate API wallet authorized for this subaccount. Keep APT in the API wallet for gas.',
     fields: [['subaccount', 'Decibel subaccount address'], ['apiWalletKey', 'Decibel API wallet key', 'password']],
   },
   qfex: { help: 'Use a primary-account API key with Execute orders, View orders, View positions and View balance permissions.', fields: [['publicKey', 'API public key'], ['secret', 'API secret', 'password']] },
@@ -42,14 +42,14 @@ function DecibelLookup({ onSelect, disabled }) {
     try {
       const data = await request('decibel-subaccounts', { owner: owner.trim() });
       setAccounts(data.accounts);
-      if (!data.accounts.length) setError('No active subaccounts found. Use the owner wallet shown in Decibel.');
+      if (!data.accounts.length) setError('No active subaccounts found. Copy an address from Accounts → Subaccounts in Decibel.');
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
   return <details className="decibel-lookup">
     <summary>Find my subaccount</summary>
     <form onSubmit={find} autoComplete="off">
-      <label className="form-field"><span>Public Aptos owner address</span>
+      <label className="form-field"><span>Subaccount or Aptos owner address</span>
         <input required disabled={busy || disabled} placeholder="0x…" value={owner} spellCheck={false}
           onChange={event => { setOwner(event.target.value); setAccounts([]); setError(''); }} /></label>
       <button className="button secondary compact" disabled={busy || disabled}>{busy ? 'Checking…' : 'Find subaccounts'}</button>
@@ -106,12 +106,12 @@ export function VenueConnection({ venue }) {
     {connected ? <div className="venue-connected"><span className="positive">Connected</span>
       <button className="button secondary compact" disabled={busy} onClick={disconnect}>Disconnect</button></div>
       : <div className="venue-connection-reveal">
-        {venue === 'decibel' && <DecibelLookup disabled={busy} onSelect={address => { setError(''); setSubaccount(address); }} />}
+        {venue === 'decibel' && !subaccount.trim() && <DecibelLookup disabled={busy} onSelect={address => { setError(''); setSubaccount(address); }} />}
         {venue === 'reya' ? <ReyaConnection /> : <form className="connection-form" autoComplete="off" onSubmit={submit}>
       {schema.fields.map(([name, label, type = 'text', defaultValue]) => <label className="form-field" key={name}>
         <span>{label}</span><input required type={type} name={name} disabled={busy}
           {...(name === 'subaccount' ? { value: subaccount, onChange: event => { setSubaccount(event.target.value); setError(''); },
-            placeholder: 'Trading subaccount, not API wallet' } : { defaultValue })}
+            placeholder: 'Accounts → Subaccounts' } : { defaultValue })}
           autoCapitalize="none" spellCheck={false} autoComplete={type === 'password' ? 'new-password' : 'off'} />
       </label>)}
       <button className="button compact" disabled={busy}>{busy ? 'Verifying…' : 'Verify & connect'}</button>

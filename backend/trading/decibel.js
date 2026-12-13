@@ -26,6 +26,27 @@ export function decibelOrderArguments(account, leg, market, reduceOnly, id) {
   ];
 }
 
+export function checkDecibelPermission(result, signer) {
+  const entries = result?.[0]?.entries;
+  const invalid = () => new ConnectionError('Decibel returned an invalid permissions response.', 'decibel_response', 502);
+  if (!Array.isArray(entries)) throw invalid();
+  const address = addressKey(signer);
+  const wallet = address && entries.find(row => addressKey(row.key) === address);
+  if (!wallet) throw new ConnectionError(
+    'No delegation for this API wallet on the selected subaccount. Check the wallet in Decibel API settings.', 'decibel_no_delegation');
+  const grants = wallet.value?.perms?.entries;
+  if (!Array.isArray(grants)) throw invalid();
+  const grant = grants.find(row => row.key?.__variant__ === 'TradePerpsAllMarkets');
+  if (!grant) throw new ConnectionError(
+    'This API wallet needs permission to trade perps on all markets for this subaccount.', 'decibel_permission');
+  const kind = grant.value?.__variant__;
+  if (['Unlimited', 'UnlimitedVia'].includes(kind) && grant.value.expiration_time_s == null) return;
+  const expiry = Number(grant.value?.expiration_time_s);
+  if (!['UnlimitedUntil', 'UnlimitedUntilVia'].includes(kind) || !Number.isSafeInteger(expiry) || expiry <= 0) throw invalid();
+  if (expiry <= Math.floor(Date.now() / 1000))
+    throw new ConnectionError('The Decibel trading delegation has expired. Renew it in Decibel API settings.', 'decibel_expired');
+}
+
 export function decibelAdapter(token) {
   const aptos = new Aptos(new AptosConfig({ network: Network.MAINNET, clientConfig: { API_KEY: token } }));
   const read = (route, query) => requestJson('https://api.mainnet.aptoslabs.com', '/decibel/api/v1/' + route, query, {
@@ -33,6 +54,25 @@ export function decibelAdapter(token) {
   });
 
   async function subaccounts(owner) {
+    const input = addressKey(owner?.trim?.());
+    if (!input) throw new ConnectionError('Enter a Decibel subaccount or Aptos owner address.', 'decibel_owner');
+    const accounts = await listOwned(input);
+    if (accounts.length) return accounts;
+    // A Decibel subaccount is an Aptos object. Confirm membership before returning siblings.
+    const object = await requestJson('https://api.mainnet.aptoslabs.com',
+      '/v1/accounts/' + input + '/resource/0x1::object::ObjectCore', {}, {
+        headers: { Authorization: 'Bearer ' + token },
+      }).catch(error => {
+        if (error.message === 'Upstream HTTP 404') return null;
+        throw error;
+      });
+    const parent = addressKey(object?.data?.owner);
+    if (!parent || parent === input) return [];
+    const siblings = await listOwned(parent);
+    return siblings.some(row => row.address === input) ? siblings : [];
+  }
+
+  async function listOwned(owner) {
     const address = addressKey(owner?.trim?.());
     if (!address) throw new ConnectionError('Enter the Aptos owner wallet address.', 'decibel_owner');
     const rows = await read('subaccounts', { owner: address });
@@ -50,7 +90,15 @@ export function decibelAdapter(token) {
     if (signer === account) throw new ConnectionError(
       'This is the API wallet address. Enter the trading subaccount address from Decibel instead.', 'decibel_signer_address');
     const [delegations, overview] = await Promise.all([
-      read('delegations', { subaccount: account }),
+      // The REST delegation summary can omit perp grants when a wallet also trades spot.
+      requestJson('https://api.mainnet.aptoslabs.com', '/v1/view', {}, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          function: contractPackage + '::dex_accounts::view_delegated_permissions',
+          type_arguments: [], arguments: [account],
+        }),
+      }),
       read('account_overviews', { account }).catch(error => {
         if (error.message === 'Upstream HTTP 404') throw new ConnectionError(
           'Decibel could not find this trading subaccount on mainnet. Check the subaccount address in Decibel, not the API wallet or owner address.',
@@ -58,16 +106,7 @@ export function decibelAdapter(token) {
         throw error;
       }),
     ]);
-    if (!Array.isArray(delegations)) throw new ConnectionError('Decibel returned an invalid permissions response.', 'decibel_response', 502);
-    const matching = delegations.filter(grant => addressKey(grant.delegated_account) === signer);
-    if (!matching.length) throw new ConnectionError(
-      'No active delegation for this API wallet on the selected subaccount. Check the wallet in Decibel API settings.', 'decibel_no_delegation');
-    const trading = matching.filter(grant => grant.permission_type === 'TradePerpsAllMarkets');
-    if (!trading.length) throw new ConnectionError(
-      'This API wallet needs permission to trade perps on all markets for this subaccount.', 'decibel_permission');
-    const now = Math.floor(Date.now() / 1000);
-    if (!trading.some(grant => grant.expiration_time_s == null || Number(grant.expiration_time_s) > now))
-      throw new ConnectionError('The Decibel trading delegation has expired. Renew it in Decibel API settings.', 'decibel_expired');
+    checkDecibelPermission(delegations, signer);
     if (overview?.cross_available_to_trade == null || overview.valuation_unavailable)
       throw new ConnectionError('Decibel account valuation is temporarily unavailable.', 'decibel_valuation', 503);
     return account;
