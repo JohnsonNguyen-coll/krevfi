@@ -1,4 +1,5 @@
 import './venueConnection.css';
+import { DecibelConnection } from './DecibelConnection.jsx';
 import { useState } from 'react';
 import { useTrading } from './TradingSession.jsx';
 import { ReyaConnection } from './ReyaConnection.jsx';
@@ -17,10 +18,7 @@ const credentialsByVenue = {
     help: 'Register a separate Ed25519 delegate in Bullet first. Enter its 32-byte hex seed and the main account address it can trade for.',
     fields: [['ownerAddress', 'Bullet main account address'], ['delegateSeed', 'Bullet delegate seed (64 hex characters)', 'password']],
   },
-  decibel: {
-    help: 'Copy the address from the Subaccounts section in Decibel Accounts. Use a separate API wallet authorized for this subaccount. Keep APT in the API wallet for gas.',
-    fields: [['subaccount', 'Decibel subaccount address'], ['apiWalletKey', 'Decibel API wallet key', 'password']],
-  },
+  decibel: {},
   qfex: { help: 'Use a primary-account API key with Execute orders, View orders, View positions and View balance permissions.', fields: [['publicKey', 'API public key'], ['secret', 'API secret', 'password']] },
   tradexyz: { help: 'Authorize a named Hyperliquid API wallet and enter its separate key.', fields: [['account', 'Trading account address'], ['agentKey', 'API wallet key', 'password']] },
   arcus: { help: 'Register a trade-only Ed25519 key with Arcus. The account must have Arcus trading access.', fields: [['address', 'Arcus wallet address'], ['accountIndex', 'Subaccount index', 'text', '0'], ['seed', 'Ed25519 trading key', 'password']] },
@@ -70,7 +68,7 @@ export function VenueConnection({ venue }) {
     {connected ? <div className="venue-connected"><span className="positive">Connected</span>
       <button className="button secondary compact" disabled={busy} onClick={disconnect}>Disconnect</button></div>
       : <div className="venue-connection-reveal">
-        {venue === 'reya' ? <ReyaConnection /> : <form className="connection-form" autoComplete="off" onSubmit={submit}>
+        {venue === 'reya' ? <ReyaConnection /> : venue === 'decibel' ? <DecibelConnection /> : <form className="connection-form" autoComplete="off" onSubmit={submit}>
       {schema.fields.map(([name, label, type = 'text', defaultValue]) => <label className="form-field" key={name}>
         <span>{label}</span><input required type={type} name={name} disabled={busy}
           defaultValue={defaultValue} onChange={() => setError('')}
@@ -78,7 +76,6 @@ export function VenueConnection({ venue }) {
       </label>)}
       <button className="button compact" disabled={busy}>{busy ? 'Verifying…' : 'Verify & connect'}</button>
       <p className="venue-connection-note">{schema.help}
-        {venue === 'decibel' && <> <a href="https://app.decibel.trade/api" target="_blank" rel="noreferrer">Decibel API settings</a></>}
       </p>
     </form>}
       </div>}

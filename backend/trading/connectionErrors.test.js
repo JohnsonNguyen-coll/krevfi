@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Account } from '@aptos-labs/ts-sdk';
 import { connectionFailure, verifyAndSave } from './connectionErrors.js';
-import { decibelAdapter } from './decibel.js';
+import { decibelAdapter, decibelOwner } from './decibel.js';
 
 test('Decibel distinguishes the signer, missing subaccount, grants and service errors', async t => {
   const wallet = Account.generate();
@@ -21,6 +21,8 @@ test('Decibel distinguishes the signer, missing subaccount, grants and service e
       : Response.json({ cross_available_to_trade: 0 }, { status });
   });
   await assert.rejects(adapter.validate({ ...credentials, subaccount: signer }), { code: 'decibel_signer_address' });
+  await assert.rejects(adapter.validate({ ...credentials, apiWalletAddress: account }), { code: 'decibel_key_mismatch' });
+  credentials.apiWalletAddress = signer;
   const store = { putConnection: t.mock.fn() };
   const verify = () => verifyAndSave(store, 'user', 'decibel', adapter, credentials);
   await assert.rejects(verify(), { code: 'decibel_subaccount_missing' });
@@ -84,4 +86,22 @@ test('shared connection failures distinguish storage, locks and provider errors 
   assert.doesNotMatch(connectionFailure(Error('sensitive details')).message, /sensitive/);
   assert.equal(connectionFailure(Error('Upstream HTTP 429')).status, 429);
   assert.equal(connectionFailure(new DOMException('timeout', 'TimeoutError')).status, 504);
+});
+
+test('Decibel derives the same mainnet owner for both Ethereum address formats', async t => {
+  const wallet = '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd';
+  const owner = '0x99f56c374f7923bd84a69c0a993ea0bb9ec6c220e32cd4f173dcfb2ce692a537';
+  assert.equal(decibelOwner(wallet), owner);
+  assert.equal(decibelOwner(wallet.replace('abc', 'AbC')), owner);
+  assert.throws(() => decibelOwner('0x123'), { code: 'decibel_owner' });
+  const addresses = [Account.generate(), Account.generate()].map(a => a.accountAddress.toString());
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url.searchParams.get('owner'), owner);
+    return Response.json(addresses.map((subaccount_address, i) => ({
+      subaccount_address, primary_account_address: owner, is_primary: i === 1,
+    })));
+  });
+  assert.deepEqual(await decibelAdapter('test').subaccounts(wallet), [
+    { address: addresses[0], primary: false }, { address: addresses[1], primary: true },
+  ]);
 });

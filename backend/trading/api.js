@@ -204,10 +204,12 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
         await store.removeConnection(owner, venue);
       } else {
         if (venue === 'reya') return send(400, { error: 'Connect Reya with your owner wallet in Create Bot.' });
+        if (venue === 'decibel' && input.consent !== true)
+          return send(400, { error: 'Confirm API key storage and trading permission before connecting.' });
         const fields = venue === 'lighter' ? ['accountIndex', 'keyIndex', 'apiPrivateKey']
           : venue === 'ondo' ? ['keyId', 'apiSecret']
           : venue === 'bullet' ? ['ownerAddress', 'delegateSeed']
-          : venue === 'decibel' ? ['subaccount', 'apiWalletKey']
+          : venue === 'decibel' ? ['subaccount', 'apiWalletAddress', 'apiWalletKey']
           : venue === 'arcus' ? ['address', 'accountIndex', 'seed']
           : venue === 'qfex' ? ['publicKey', 'secret'] : ['account', 'agentKey'];
         const credentials = Object.fromEntries(fields.map(field => [field, typeof input[field] === 'string' ? input[field].trim() : '']));

@@ -4,3 +4,20 @@
   color: var(--negative);
   overflow-wrap: anywhere;
 }
+
+.decibel-form { container-type: inline-size; min-width: 0; grid-template-columns: minmax(0,1fr); }
+.decibel-line, .decibel-option { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
+.decibel-form small, .decibel-option small, .decibel-consent { font-size: .8rem; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.decibel-form a, .decibel-line button { color: var(--accent); font-size: .8rem; text-decoration: none; }
+.decibel-line button { background: transparent; border: 0; padding: 2px 0; }
+.decibel-line button:hover, .decibel-form a:hover { text-decoration: underline; }
+.decibel-title { padding-top: 16px; border-top: 1px solid var(--line); }
+.decibel-title strong { font-size: .94rem; font-weight: 600; }
+.decibel-fields { display: grid; gap: 12px; grid-template-columns: minmax(0,1fr); }
+.decibel-form .form-field { min-width: 0; }
+.decibel-form .form-field input { width: 100%; min-width: 0; }
+.decibel-consent { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; color: var(--ink); }
+.decibel-consent input { flex: none; margin: 2px 0; width: 16px; height: 16px; accent-color: var(--accent); }
+.decibel-form [role="alert"] { font-size: .86rem; overflow-wrap: anywhere; }
+@container (min-width: 470px) { .decibel-fields { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@container (max-width: 360px) { .decibel-form .button { width: 100%; } }

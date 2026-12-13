@@ -1,5 +1,6 @@
 import { ConnectionError } from './connectionErrors.js';
-import { Account, Aptos, AptosConfig, Ed25519PrivateKey, Network } from '@aptos-labs/ts-sdk';
+import { getAddress } from 'viem';
+import { Account, DerivableAbstractedAccount, Serializer, Aptos, AptosConfig, Ed25519PrivateKey, Network } from '@aptos-labs/ts-sdk';
 import { requestJson } from '../fundingSources.js';
 import { dec, onStep, positiveLevels } from './book.js';
 
@@ -7,6 +8,18 @@ const contractPackage = '0x50ead22afd6ffd9769e3b3d6e0e64a2a350d68e8b102c4e72e33d
 const addressPattern = /^0x[0-9a-f]{1,64}$/i;
 const addressKey = value => typeof value === 'string' && addressPattern.test(value)
   ? '0x' + value.slice(2).toLowerCase().padStart(64, '0') : null;
+
+// Decibel's Ethereum login uses Aptos SIWE with an EIP-55 address and a domain-bound identity.
+export function decibelOwner(wallet) {
+  if (typeof wallet !== 'string' || !/^0x[0-9a-f]{40}$/i.test(wallet))
+    throw new ConnectionError('Choose an Ethereum wallet.', 'decibel_owner');
+  const identity = new Serializer();
+  identity.serializeStr(getAddress(wallet.toLowerCase()));
+  identity.serializeStr('app.decibel.trade');
+  const bytes = DerivableAbstractedAccount.computeAccountAddress(
+    '0x1::ethereum_derivable_account::authenticate', identity.toUint8Array());
+  return '0x' + Buffer.from(bytes).toString('hex');
+}
 
 function apiWallet(key) {
   if (!/^(?:ed25519-priv-)?(?:0x)?[0-9a-f]{64}$/i.test(key)) throw new ConnectionError('Enter a Decibel API wallet key.');
@@ -54,6 +67,8 @@ export function decibelAdapter(token) {
   });
 
   async function subaccounts(owner) {
+    if (typeof owner === 'string' && /^0x[0-9a-f]{40}$/i.test(owner.trim()))
+      return listOwned(decibelOwner(owner.trim()));
     const input = addressKey(owner?.trim?.());
     if (!input) throw new ConnectionError('Enter a Decibel subaccount or Aptos owner address.', 'decibel_owner');
     const accounts = await listOwned(input);
@@ -87,6 +102,9 @@ export function decibelAdapter(token) {
     const account = addressKey(connection.subaccount);
     if (!account) throw new ConnectionError('Enter the Decibel trading subaccount address.');
     const signer = addressKey(apiWallet(connection.apiWalletKey).accountAddress.toString());
+    // Existing stored connections predate the public address field.
+    if (connection.apiWalletAddress && addressKey(connection.apiWalletAddress) !== signer)
+      throw new ConnectionError('The key does not match the API wallet address. Use both from the same Decibel API wallet.', 'decibel_key_mismatch');
     if (signer === account) throw new ConnectionError(
       'This is the API wallet address. Enter the trading subaccount address from Decibel instead.', 'decibel_signer_address');
     // A non-subaccount can return a view abort before the more specific overview 404.
