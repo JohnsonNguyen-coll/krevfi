@@ -1,3 +1,4 @@
+import { sessionSigner } from './sessionSigner.js';
 import { ConnectionError } from './connectionErrors.js';
 import { referenceAssetTicker } from '../referenceMarkets.js';
 import { ExchangeClient, HttpTransport } from '@nktkas/hyperliquid';
@@ -19,11 +20,18 @@ export function tradeXyzAdapter(network) {
     if (!/^0x[a-fA-F0-9]{40}$/.test(account) || !/^0x[a-fA-F0-9]{64}$/.test(agentKey)) {
       throw new ConnectionError('Enter a Hyperliquid account address and a separate API wallet key.');
     }
-    const signer = privateKeyToAccount(agentKey);
+    const signer = sessionSigner(agentKey, 'TradeXYZ');
     if (signer.address.toLowerCase() === account.toLowerCase()) throw new ConnectionError('Use a separate API wallet key.');
     const agents = await info('extraAgents', { user: account });
-    if (!Array.isArray(agents) || !agents.some(row => row.address?.toLowerCase() === signer.address.toLowerCase() &&
-      Number(row.validUntil) > Date.now())) throw new ConnectionError('Authorize a named API wallet in Hyperliquid first.');
+    if (!Array.isArray(agents)) throw new ConnectionError('Hyperliquid returned an invalid API wallet list.', 'xyz_listing', 502);
+    const agent = agents.find(row => row?.address?.toLowerCase() === signer.address.toLowerCase());
+    if (!agent) throw new ConnectionError('Authorize a named API wallet for this account in Hyperliquid.', 'xyz_agent');
+    // Hyperliquid extraAgents uses null for a named agent without an expiry.
+    if (agent.validUntil !== null) {
+      const expiry = Number(agent.validUntil);
+      if (!Number.isSafeInteger(expiry) || expiry <= Date.now())
+        throw new ConnectionError('Hyperliquid API wallet expired or has an invalid expiry. Renew it before connecting.', 'xyz_expiry');
+    }
     return account.toLowerCase();
   }
 

@@ -1,3 +1,4 @@
+import { sessionSigner } from './sessionSigner.js';
 import { ConnectionError } from './connectionErrors.js';
 import { encodeAbiParameters, keccak256, stringToHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -55,17 +56,25 @@ export function riseAdapter(network, read = requestJson) {
   const chainId = network === 'mainnet' ? 4153 : 11155931;
   async function call(path, params, options) {
     const reply = await read(host, '/v1/' + path, params, options);
-    if (!reply?.data) throw new Error('RISEx response needs verification.');
+    if (!reply?.data) {
+      if (path === 'auth/session-key-status')
+        throw new ConnectionError('RISEx did not return session key status. Retry verification.', 'rise_status', 502);
+      throw new Error('RISEx response needs verification.');
+    }
     return reply.data;
   }
 
   async function validate(connection) {
     const { account, agentKey } = connection;
     if (!/^0x[a-f0-9]{40}$/i.test(account) || !/^0x[a-f0-9]{64}$/i.test(agentKey)) throw new ConnectionError('Enter a RISEx account and registered session key.');
-    const signer = privateKeyToAccount(agentKey).address;
+    const signer = sessionSigner(agentKey, 'RISEx').address;
     if (signer.toLowerCase() === account.toLowerCase()) throw new ConnectionError('Use a separate RISEx session key.');
     const key = await call('auth/session-key-status', { account, signer });
-    if (Number(key.status) !== 1) throw new ConnectionError('Register the RISEx session key on this network first.');
+    const active = key.status === 1 || key.status === '1' || key.status === 'Active';
+    if (!active || /^(revoked|expired|inactive|notexist)$/i.test(key.status_description))
+      throw new ConnectionError('Register an active RISEx session key for this account and network.', 'rise_session');
+    if (key.expiration != null && !(Number(key.expiration) > Math.floor(Date.now() / 1000)))
+      throw new ConnectionError('Renew the expired RISEx session key.', 'rise_expired');
     return account.toLowerCase();
   }
 

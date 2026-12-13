@@ -1,3 +1,4 @@
+import { sessionSigner } from './sessionSigner.js';
 import { ConnectionError } from './connectionErrors.js';
 import { encode } from '@msgpack/msgpack';
 import { keccak256, hexToSignature, zeroAddress } from 'viem';
@@ -34,16 +35,22 @@ export function txFlowAdapter(network, read = requestJson) {
   const post = (path, body) => read(host, path, {}, { method: 'POST', headers, body: JSON.stringify(body) });
   async function info(type, params = {}) {
     const payload = await post('/info', { type, ...params });
+    if (type === 'agentOwner' && (payload?.success !== true || payload.code !== 0 || !payload.data))
+      throw new ConnectionError('TxFlow could not confirm the agent owner. Retry verification.', 'txflow_response', 502);
     if (!payload?.success || payload.code !== 0 || payload.data == null) throw new Error('TxFlow account or market data is unavailable.');
     return payload.data;
   }
 
   async function validate({ account, agentKey }) {
     if (!/^0x[a-f0-9]{40}$/i.test(account) || !/^0x[a-f0-9]{64}$/i.test(agentKey)) throw new ConnectionError('Enter a TxFlow account and agent key.');
-    const agent = privateKeyToAccount(agentKey).address.toLowerCase();
+    const agent = sessionSigner(agentKey, 'TxFlow').address.toLowerCase();
     if (agent === account.toLowerCase()) throw new ConnectionError('Use a separate TxFlow agent key.');
     const owner = await info('agentOwner', { agent });
-    if (owner.user?.toLowerCase() !== account.toLowerCase()) throw new ConnectionError('Authorize the agent in TxFlow first.');
+    if (owner.agent?.toLowerCase() !== agent)
+      throw new ConnectionError('TxFlow returned a different agent. Retry verification.', 'txflow_agent', 502);
+    if (!owner.user) throw new ConnectionError('Authorize the agent in TxFlow first.', 'txflow_unregistered');
+    if (owner.user.toLowerCase() !== account.toLowerCase())
+      throw new ConnectionError('This TxFlow agent belongs to a different account.', 'txflow_owner');
     return account.toLowerCase();
   }
 

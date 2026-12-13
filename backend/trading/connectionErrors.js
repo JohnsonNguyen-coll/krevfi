@@ -25,6 +25,10 @@ export function connectionFailure(error, venue) {
 }
 
 export async function verifyAndSave(store, owner, venue, adapter, credentials, lockedAccount) {
+  // Keep the same canonical key for initial verification and later SDK signing.
+  if (['risex', 'txflow', 'tradexyz'].includes(venue) && /^(?:0x)?[0-9a-f]{64}$/i.test(credentials.agentKey)) {
+    credentials = { ...credentials, agentKey: '0x' + credentials.agentKey.replace(/^0x/i, '') };
+  }
   let account;
   try {
     account = await adapter.validate(credentials);
