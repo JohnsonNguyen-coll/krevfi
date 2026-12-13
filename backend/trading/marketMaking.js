@@ -69,7 +69,8 @@ function record(job, q, filled, taker = false) {
   const size = dec(filled);
   if (!size.isFinite() || size.lt(0) || size.gt(q.quantity)) throw new Error('Unverified fill quantity.');
   const sign = q.side === 'buy' ? 1 : -1;
-  const value = size.times(q.price);
+  if (!size.isZero() && (!dec(q.price).isFinite() || dec(q.price).lte(0))) throw new Error('Unverified fill price.');
+  const value = size.isZero() ? dec(0) : size.times(q.price);
   const fees = value.times((taker ? job.takerBps : job.makerBps) ?? 0).div(10000);
   job.inventory = dec(job.inventory).plus(size.times(sign)).toFixed();
   job.cash = dec(job.cash ?? 0).minus(value.times(sign)).minus(fees).toFixed();
@@ -160,7 +161,8 @@ export function marketMakingService(store, adapters, readMarket, enabled, now = 
             if (state.openOrders) throw new Error();
             job.uncertain = true;
           } else if (/^(filled|canceled|rejected|.*Canceled|.*Rejected|scheduledCancel|internalCancel)$/.test(status)) {
-            record(job, q, result.filled ?? (status === 'filled' ? q.quantity : 0));
+            if (result.filled == null || (status === 'filled' && !dec(result.filled).eq(q.quantity))) throw new Error();
+            record(job, q, result.filled);
           } else throw new Error();
         }
       } catch { pending.push(q); }
@@ -243,6 +245,7 @@ export function marketMakingService(store, adapters, readMarket, enabled, now = 
         await update({ status: 'closing', nextAt: now() + 15000 });
         validateBook(market, now(), 5000);
         const result = await adapter.submit(connection, leg, true, uid(), market);
+        if (result.rejected && !dec(result.size).isZero()) throw new Error('Contradictory fill.');
         record(job, { ...leg, price: result.price ?? leg.average }, result.size, true);
         job.pnl = mark(job, mid);
         const final = await adapter.makerState(connection, market);
@@ -273,7 +276,11 @@ export function marketMakingService(store, adapters, readMarket, enabled, now = 
         for (const q of quotes) {
           if (now() - market.time > 3000) market = await marketNow();
           validateBook(market, now(), 5000);
-          if (now() >= job.endAt || market.reduceOnly || (q.side === 'buy'
+          if (now() >= job.endAt || market.reduceOnly || market.makerAllowed === false ||
+              !dec(q.quantity).div(market.step).isInteger() || dec(q.quantity).lt(market.minimum) ||
+              (market.maximum != null && dec(q.quantity).gt(market.maximum)) ||
+              dec(q.quantity).mul(q.price).lt(market.minimumNotional ?? 0) ||
+              !market.priceLimit(dec(q.price), q.side).eq(q.price) || (q.side === 'buy'
             ? market.asks[0][0].lte(q.price) : market.bids[0][0].gte(q.price))) throw new Error();
           q.sentAt = now();
           await update({ ...changes, quotes: [...job.quotes, q] });

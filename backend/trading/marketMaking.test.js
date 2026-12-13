@@ -44,7 +44,7 @@ function fixture() {
       if (reject) throw new Error('ambiguous');
     },
     cancelMaker: async (_, quotes) => cancellations.push(quotes.map(quote => quote.id)),
-    makerStatus: async () => orderStatus,
+    makerStatus: async () => orderStatus === 'canceled' ? { status: orderStatus, filled: '0' } : orderStatus,
   };
   const service = marketMakingService(store, { tradexyz: adapter }, async () => marketAt(time), true, () => time);
   return {
@@ -197,6 +197,21 @@ for (const venue of ['risex', 'arcus', 'lighter', 'ondo', 'bullet', 'txflow', 'd
     assert.equal(t.control.writes, 4);
   });
 
+  test(venue + ' winds down only a reconciled partial maker fill', async () => {
+    const t = venueFixture(venue);
+    const { id } = await t.start({ windDown: true });
+    await t.advance(id);
+    Object.assign(t.control, { size: '0.1', fill: '0.1', pending: true });
+    await t.stop(id);
+    assert.equal((await t.advance(id)).status, 'cleanup');
+    assert.equal(t.closed.length, 0);
+    t.control.pending = false;
+    const result = await t.advance(id);
+    assert.equal(result.status, 'stopped');
+    assert.equal(result.inventory, '0');
+    assert.deepEqual(t.closed.map(l => [l.side, l.quantity]), [['sell', '0.1']]);
+  });
+
   test(venue + ' routes maker orders through the saved pair connection', async () => {
     const t = venueFixture(venue);
     const { id } = await t.start();
@@ -267,4 +282,16 @@ test('a partial fill even before the inventory update prevents retaining stale o
   assert.equal(paused.inventory, '0.1');
   assert.equal(t.cancelled.length, 2);
   assert.equal(t.posted.length, 2);
+});
+
+test('TradeXYZ missing fill details block replacement and Wind Down', async () => {
+  const t = fixture();
+  const job = await t.service.start(owner, input);
+  await t.advance(job.id);
+  await t.service.stop(owner, job.id);
+  t.change('filled', false, 5000);
+  const result = await t.advance(job.id);
+  assert.equal(result.status, 'cleanup');
+  assert.equal(result.inventory, '0');
+  assert.equal(t.placements.length, 1);
 });

@@ -95,6 +95,11 @@ export function tradeXyzAdapter(network) {
         a: leg.marketId, b: leg.side === 'buy', p: leg.limit, s: leg.quantity, r: reduceOnly,
         t: { limit: { tif: 'Ioc' } }, c: '0x' + id,
       }],
+    }).catch(error => {
+      // The SDK throws on per-order errors as well as transport failures.
+      const statuses = error?.response?.response?.data?.statuses;
+      if (error?.name === 'ApiRequestError' && statuses?.length === 1 && typeof statuses[0]?.error === 'string') return error.response;
+      throw error;
     });
     const status = outcome.response?.data?.statuses?.[0];
     if (status?.filled) return { size: status.filled.totalSz, price: status.filled.avgPx, id: String(status.filled.oid) };
@@ -146,6 +151,7 @@ export function tradeXyzAdapter(network) {
     if (result?.status === 'unknownOid') return 'unknownOid';
     if (result?.status === 'order' && typeof result.order?.status === 'string') {
       const { order, status } = result.order;
+      if (order.cloid != null && order.cloid !== id) throw new Error('TradeXYZ order ID mismatch.');
       const filled = status === 'filled' ? order.origSz : dec(order.origSz).minus(order.sz).toFixed();
       return { status, filled };
     }
