@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { qfexAdapter } from './qfex.js';
 
@@ -12,12 +12,21 @@ function setup(t) {
     reply: { authenticated: true }, status: 200, commands: [],
   };
   class FakeSocket extends EventEmitter {
-    constructor() {
+    constructor(url, options) {
       super();
-      queueMicrotask(() => this.emit('open'));
+      fixture.url = url;
+      fixture.options = options;
+      queueMicrotask(() => {
+        if (fixture.upgradeStatus) this.emit('unexpected-response', null, {
+          statusCode: fixture.upgradeStatus, destroy() { fixture.destroyed = true; },
+        });
+        else this.emit('open');
+      });
     }
     send(raw) {
-      fixture.commands.push(JSON.parse(raw).type);
+      const message = JSON.parse(raw);
+      fixture.commands.push(message.type);
+      fixture.auth = message.params.hmac;
       this.emit('message', JSON.stringify(fixture.reply));
     }
     terminate() { this.emit('close'); }
@@ -30,7 +39,7 @@ function setup(t) {
     return Response.json({ accounts: fixture.accounts }, { status: fixture.status });
   });
   const adapter = qfexAdapter('mainnet', FakeSocket);
-  return { fixture, id, verify: () => adapter.validate(credentials) };
+  return { fixture, id, credentials, verify: () => adapter.validate(credentials) };
 }
 
 test('QFEX accepts a zero balance without waiting for a WebSocket balance event', async t => {
@@ -63,5 +72,35 @@ test('QFEX distinguishes REST and WebSocket failures without reflecting server d
     ['PermissionDenied', 'qfex_ws_permission'], ['RateLimited', 'qfex_rate_limit'], ['unknown', 'qfex_ws_rejected']]) {
     fixture.reply = { err: { error_code, incoming_message: 'sensitive', message: 'sensitive' } };
     await assert.rejects(verify(), e => e.code === code && !e.message.includes('sensitive'));
+  }
+});
+
+test('QFEX signs both WebSocket upgrade and auth with independent nonces', async t => {
+  const { fixture, credentials, verify } = setup(t);
+  await verify();
+  assert.equal(fixture.url, 'wss://trade.qfex.com/');
+  const { headers, followRedirects } = fixture.options;
+  assert.equal(followRedirects, false);
+  const signature = (nonce, time) => createHmac('sha256', credentials.secret)
+    .update(nonce + ':' + time).digest('hex');
+  assert.equal(headers['x-qfex-public-key'], credentials.publicKey);
+  assert.match(headers['x-qfex-nonce'], /^[a-f0-9]{32}$/);
+  assert.match(headers['x-qfex-timestamp'], /^\d+$/);
+  assert.equal(headers['x-qfex-hmac-signature'], signature(headers['x-qfex-nonce'], headers['x-qfex-timestamp']));
+  const auth = fixture.auth;
+  assert.notEqual(auth.nonce, headers['x-qfex-nonce']);
+  assert.equal(auth.signature, signature(auth.nonce, auth.unix_ts));
+  assert.ok(!JSON.stringify([headers, auth]).includes(credentials.secret));
+});
+
+test('QFEX reports rejected upgrades without sending any WebSocket frames', async t => {
+  const { fixture, verify } = setup(t);
+  for (const [status, code] of [[401, 'qfex_upgrade_auth'], [403, 'qfex_upgrade_access'],
+    [429, 'qfex_rate_limit'], [451, 'venue_region'], [503, 'qfex_upgrade_failed']]) {
+    fixture.upgradeStatus = status;
+    fixture.destroyed = false;
+    await assert.rejects(verify(), { code });
+    assert.equal(fixture.destroyed, true);
+    assert.deepEqual(fixture.commands, []);
   }
 });

@@ -12,6 +12,24 @@ function sign({ publicKey, secret }) {
   return { public_key: publicKey, nonce, unix_ts, signature };
 }
 
+function signedHeaders(connection) {
+  const { public_key, nonce, unix_ts, signature } = sign(connection);
+  return {
+    'x-qfex-public-key': public_key, 'x-qfex-nonce': nonce,
+    'x-qfex-timestamp': String(unix_ts), 'x-qfex-hmac-signature': signature,
+  };
+}
+
+function upgradeFailure(status) {
+  if (status === 401) return new ConnectionError(
+    'QFEX rejected WebSocket authentication during connection. Check the key pair and network.', 'qfex_upgrade_auth', 403);
+  if (status === 403) return new ConnectionError(
+    'QFEX blocked the trading connection. Check account permissions and IP restrictions.', 'qfex_upgrade_access', 403);
+  if (status === 429) return new ConnectionError(...socketErrors.get('RateLimited'));
+  if (status === 451) return connectionFailure(new Error('Upstream HTTP 451'), 'qfex');
+  return new ConnectionError('QFEX did not accept the WebSocket upgrade.', 'qfex_upgrade_failed', 502);
+}
+
 const socketErrors = new Map([
   ['PermissionDenied', ['QFEX denied WebSocket access. Check permissions and account scope.', 'qfex_ws_permission', 403]],
   ['RateLimited', ['QFEX rate limit reached. Retry shortly.', 'qfex_rate_limit', 429]],
@@ -27,7 +45,11 @@ export function qfexAdapter(network, Socket = WebSocket) {
 
   function exchange(connection, handle) {
     return new Promise((resolve, reject) => {
-      const ws = new Socket(wsUrl, { handshakeTimeout: 5000, maxPayload: 1_000_000 });
+      // QFEX checks both the HTTP upgrade and the subsequent auth frame with separate nonces.
+      const ws = new Socket(wsUrl, {
+        handshakeTimeout: 5000, maxPayload: 1_000_000, followRedirects: false,
+        headers: signedHeaders(connection),
+      });
       let settled = false;
       const timeout = setTimeout(() => finish(new ConnectionError('QFEX WebSocket timed out.', 'qfex_ws_timeout', 504)), 8000);
       function finish(error, data) {
@@ -39,6 +61,10 @@ export function qfexAdapter(network, Socket = WebSocket) {
         else resolve(data);
       }
       const send = (type, params) => ws.send(JSON.stringify({ type, params }));
+      ws.on('unexpected-response', (_, response) => {
+        finish(upgradeFailure(response.statusCode));
+        response.destroy();
+      });
       ws.on('open', () => send('auth', { hmac: sign(connection) }));
       ws.on('error', () => finish(new ConnectionError('Cannot reach the QFEX trading WebSocket.', 'qfex_ws_unavailable', 502)));
       ws.on('close', () => finish(new ConnectionError('QFEX closed the trading WebSocket before confirmation.', 'qfex_ws_closed', 502)));
@@ -62,11 +88,7 @@ export function qfexAdapter(network, Socket = WebSocket) {
   }
 
   function authenticatedGet(connection, path, params = {}) {
-    const { public_key, nonce, unix_ts, signature } = sign(connection);
-    return requestJson(rest, path, params, { headers: {
-      'x-qfex-public-key': public_key, 'x-qfex-nonce': nonce,
-      'x-qfex-timestamp': String(unix_ts), 'x-qfex-hmac-signature': signature,
-    } });
+    return requestJson(rest, path, params, { headers: signedHeaders(connection) });
   }
 
   async function validate({ publicKey, secret }) {
