@@ -1,12 +1,12 @@
+import { createRadarCache } from './radarCache.js';
 import { day, fundingAssets, fundingVenues } from '../frontend/src/markets.js';
 
 import { referenceAssetTicker } from './referenceMarkets.js';
 import { pairTradeAssetIds } from './trading/pairs.js';
 import { currentSources, loadMarketCatalog, nativeSources } from './fundingSources.js';
 
-const cache = new Map();
+const fallbackCache = createRadarCache();
 const currentCache = new Map();
-const scanCache = new Map();
 const historyVenues = fundingVenues.filter(venue => venue.id !== 'decibel');
 export function normalizeHistory(raw, start, end, now = Date.now(), periodMinutes = 60) {
   const interval = periodMinutes * 60_000;
@@ -47,34 +47,20 @@ async function getSeries(venue, asset, start, end, readDecibel) {
 }
 
 function historicalSeries(market, start, end) {
-  const key = [market.id, start, end].join(':');
-  const now = Date.now();
-  for (const [entry, value] of cache) if (value.expires <= now) cache.delete(entry);
-  const existing = cache.get(key);
-  if (existing) return existing.records;
-  const records = Promise.all(historyVenues.map(venue => getSeries(venue.id, market, start, end)));
-  if (cache.size < 250) cache.set(key, { records, expires: now + 30_000 });
-  return records;
+  return Promise.all(historyVenues.map(venue => getSeries(venue.id, market, start, end)));
 }
 
-async function scanHistorical(start, end, offset) {
-  const now = Date.now();
-  const key = [start, end, offset].join(':');
-  for (const [entry, value] of scanCache) if (value.expires <= now) scanCache.delete(entry);
-  const existing = scanCache.get(key);
-  if (existing) return existing.result;
+function stable(rows) {
+  return Array.isArray(rows) && rows.every(row => !row.pending && row.coverage !== 'error');
+}
 
-  const result = (async () => {
+function scanHistorical(cache, start, end, offset) {
+  return cache.get(`scan:${start}:${end}:${offset}`, 180_000, async () => {
     const batch = fundingAssets.slice(offset);
-    const series = (await Promise.all(batch.map(asset => historicalSeries(asset, start, end)))).flat()
-      .filter(row => row.coverage === 'complete').map(scanTotal);
-    return { start, end, series, scanned: fundingAssets.length, total: fundingAssets.length, nextOffset: null };
-  })();
-  if (scanCache.size < 250) {
-    scanCache.set(key, { result, expires: now + 180_000 });
-    result.catch(() => scanCache.delete(key));
-  }
-  return result;
+    const rows = (await Promise.all(batch.map(asset => historicalSeries(asset, start, end)))).flat();
+    const series = rows.filter(row => row.coverage === 'complete').map(scanTotal);
+    return { stable: stable(rows), series };
+  }, result => Array.isArray(result.series) && result.series.length > 0 && (result.stable || 30_000));
 }
 
 async function readCurrentRates(market, getLiveRate) {
@@ -105,7 +91,7 @@ function scanTotal({ events, ...row }) {
     absoluteSettledTotal: events.reduce((sum, event) => sum + Math.abs(event.rate), 0) };
 }
 
-export async function fundingResponse(request, response, next, getLiveRate, readDecibel) {
+export async function fundingResponse(request, response, next, getLiveRate, readDecibel, cache = fallbackCache) {
   const url = new URL(request.url, 'http://localhost');
   if (!['/api/funding', '/api/funding/current', '/api/funding/scan', '/api/markets'].includes(url.pathname)) return next();
   const send = (status, body) => {
@@ -135,11 +121,15 @@ export async function fundingResponse(request, response, next, getLiveRate, read
     if (!Number.isInteger(offset) || offset < 0) return send(400, { error: 'Invalid funding scan offset.' });
     try {
       const [scan, decibel] = await Promise.all([
-        scanHistorical(start, end, offset),
-        Promise.all(fundingAssets.slice(offset).map(asset => getSeries('decibel', asset, start, end, readDecibel))),
+        scanHistorical(cache, start, end, offset),
+        !readDecibel ? [] : cache.get(`decibel-scan:${start}:${end}:${offset}`, 30_000, async () => {
+          const rows = await Promise.all(fundingAssets.slice(offset).map(asset => getSeries('decibel', asset, start, end, readDecibel)));
+          return rows.map(scanTotal);
+        }, stable),
       ]);
-      const series = [...scan.series, ...decibel.filter(row => row.coverage === 'complete').map(scanTotal)];
-      return send(200, { ...scan, series, decibelPending: decibel.some(row => row.pending) });
+      const series = [...scan.series, ...decibel.filter(row => row.coverage === 'complete')];
+      return send(200, { start, end, series, scanned: fundingAssets.length, total: fundingAssets.length, nextOffset: null,
+        decibelPending: decibel.some(row => row.pending) });
     } catch { return send(503, { error: 'The funding scan could not load market listings.' }); }
   }
   const asset = url.searchParams.get('asset') ?? fundingAssets[0].id;
@@ -150,8 +140,9 @@ export async function fundingResponse(request, response, next, getLiveRate, read
     catch { return send(503, { error: 'Current funding feeds are unavailable.' }); }
   }
   const [series, decibel] = await Promise.all([
-    historicalSeries(market, start, end),
-    getSeries('decibel', market, start, end, readDecibel),
+    cache.get(`history:${asset}:${start}:${end}`, 30_000, () => historicalSeries(market, start, end), stable),
+    !readDecibel ? getSeries('decibel', market, start, end) : cache.get(`decibel:${asset}:${start}:${end}`, 30_000, () => getSeries('decibel', market, start, end, readDecibel),
+      row => stable([row])),
   ]);
   return send(200, { start, end, asset, series: [...series, decibel], decibelPending: Boolean(decibel.pending) });
 }

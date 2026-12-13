@@ -27,6 +27,21 @@ Set `VITE_PRIVY_APP_ID` in `.env` to enable sign-in. Add the browser origin in t
 
 Production uses a shared Postgres pool, single-use quotes and per-user session advisory locks. Use a persistent Node process and session-mode database connections for order execution. The build compresses static resources and the production server caches fingerprinted assets. SQLite remains available with `npm run dev` when no database URL is configured.
 
+## Shared Funding Radar cache
+
+Set `KREVFI_REDIS_URL` on the backend to the **Connect → TCP** URL from Upstash
+(`rediss://default:<password>@<host>:<port>`). Use a separate database for development.
+Keep this URL out of Vite client variables and source control. Restart the backend after changing it.
+Leave it empty for local caching only. Plain Redis TCP is restricted to loopback.
+
+The cache shares compressed public scan totals for up to 180 seconds and asset histories
+for 30 seconds. Partial scans with usable data retry after 30 seconds. Decibel history
+is cached separately so backfills can progress. Each process retains at most 128 entries
+and 2 MiB of compressed payloads for these routes, plus temporary working memory.
+Concurrent identical reads share one request per process. Redis failures fall back to
+local reads and upstream sources. Watch command count and bandwidth in Upstash.
+Live feeds, execution books, account data and trading coordination never use this cache.
+
 ## Automatic funding arbitrage
 
 Choose Automatic in Create Bot, select both venues, and review the hold time, reopen delay, and slippage before starting. The backend runs the selected pair while the service is online. It pauses on unresolved orders, changed venue accounts, or a reopen quote with a worse entry spread than initially approved. Stop bot in Positions cancels the schedule. Use Wind Down to close any position still open.

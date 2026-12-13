@@ -1,3 +1,4 @@
+import { createRadarCache } from './radarCache.js';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -19,6 +20,7 @@ export function createProductionServer(config, pool, directory = resolve(root, '
         ? 'public, max-age=31536000, immutable' : 'no-cache');
     },
   });
+  const radar = createRadarCache(config.KREVFI_REDIS_URL);
   const readDecibel = createDecibelHistory(pool, config.DECIBEL_NODE_API_KEY?.trim());
   const trading = createTradingApi(config, root, { production: true, pool });
   const server = createServer(async (request, response) => {
@@ -35,7 +37,7 @@ export function createProductionServer(config, pool, directory = resolve(root, '
         await fundingResponse(request, response, () => trading(request, response, () => {
           response.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
           response.end(JSON.stringify({ error: 'Unknown API endpoint.' }));
-        }), getLiveRate, readDecibel);
+        }), getLiveRate, readDecibel, radar);
         return;
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -52,6 +54,7 @@ export function createProductionServer(config, pool, directory = resolve(root, '
   server.once('listening', trading.startAutomation);
   if (readDecibel) server.once('listening', readDecibel.start);
   const stopWork = () => Promise.all([trading.stopAutomation(), readDecibel?.stop()]);
+  server.once('close', radar.close);
   server.once('close', stopWork);
   server.stopAutomation = stopWork;
   return server;
