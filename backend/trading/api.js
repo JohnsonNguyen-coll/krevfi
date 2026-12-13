@@ -16,6 +16,7 @@ import { txFlowAdapter } from './txflow.js';
 import { tradingStore } from './store.js';
 import { postgresTradingStore, tradingPool } from './postgresStore.js';
 import { tradeXyzAdapter } from './tradexyz.js';
+import { marketMakingService, makerVenue } from './marketMaking.js';
 import { createOrderBookStreams } from './orderBookStream.js';
 
 async function readJson(request) {
@@ -60,7 +61,28 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
 
   const pairsFor = store => pairService(store, adapters, enabled, orderBooks);
   const automationFor = store => automationService(store, pairsFor(store), enabled);
-  const runner = automationRunner(getStore, automationFor);
+  const makerEnabled = enabled && network === 'mainnet';
+  const makerContracts = new Map();
+  const makerSnapshots = new Map();
+  function makerMarket(asset) {
+    if (makerSnapshots.get(asset)?.until > Date.now()) return makerSnapshots.get(asset).data;
+    const contract = makerContracts.get(asset);
+    const data = adapters[makerVenue].market(asset, contract && (() => orderBooks?.read(makerVenue, contract)))
+      .then(market => { makerContracts.set(asset, market); return market; });
+    makerSnapshots.set(asset, { data, until: Date.now() + 1_500 });
+    return data;
+  }
+  const makersFor = store => marketMakingService(store, adapters[makerVenue], makerMarket, makerEnabled);
+  const runner = automationRunner(getStore, store => ({
+    async advance(owner, id) {
+      const job = await store.getAutomation(owner, id);
+      if (job?.kind === 'market-making') {
+        if (job.nextAt != null && job.nextAt <= Date.now()) return makersFor(store).advance(owner, job);
+        return;
+      }
+      return automationFor(store).advance(owner, id);
+    },
+  }));
 
   async function tradingApi(request, response, next) {
     const { pathname: path, searchParams } = new URL(request.url, 'http://localhost');
@@ -83,8 +105,22 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
       }));
       return send(200, { estimates });
     }
+    if (request.method === 'GET' && path === '/api/trading/mm-book') {
+      const asset = searchParams.get('asset');
+      if (network !== 'mainnet' || !tradeAssets[makerVenue].includes(asset)) return send(400, { error: 'Choose an available TradeXYZ market.' });
+      try {
+        const market = await makerMarket(asset);
+        if (market.time < Date.now() - 5_000 || !market.bids.length || !market.asks.length || market.bids[0][0].gte(market.asks[0][0])) {
+          throw new Error('Stale book');
+        }
+        const levels = side => side.slice(0, 5).map(row => row.map(value => value.toFixed()));
+        return send(200, { bids: levels(market.bids), asks: levels(market.asks), asOf: market.time });
+      } catch {
+        return send(503, { error: 'TradeXYZ order book is temporarily unavailable.' });
+      }
+    }
     if (request.method === 'GET' && path === '/api/trading/config') {
-      return send(200, { configured, network, enabled: configured && enabled, venues: allowed, assetsByVenue: Object.fromEntries(allowed.map(venue => [venue, tradeAssets[venue]])) });
+      return send(200, { configured, network, enabled: configured && enabled, marketMaking: configured && makerEnabled, venues: allowed, assetsByVenue: Object.fromEntries(allowed.map(venue => [venue, tradeAssets[venue]])) });
     }
     if (!configured) return send(503, { error: 'Trading connections are not configured on this server.' });
     let owner;
@@ -106,7 +142,12 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
         return send(200, { connections, positions });
       }
       if (request.method === 'GET' && path === '/api/trading/bots') {
-        return send(200, { bots: await storage.listAutomation(owner) });
+        const jobs = await storage.listAutomation(owner);
+        return send(200, { bots: jobs.filter(job => job.kind !== 'market-making') });
+      }
+      if (request.method === 'GET' && path === '/api/trading/mm-sessions') {
+        const jobs = await storage.listAutomation(owner);
+        return send(200, { sessions: jobs.filter(job => job.kind === 'market-making') });
       }
       if (request.method !== 'POST') return send(404, { error: 'Unknown trading endpoint.' });
       if (!String(request.headers['content-type']).startsWith('application/json')) return send(415, { error: 'Use JSON.' });
@@ -127,7 +168,7 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
     }
   }
 
-  tradingApi.startAutomation = () => { if (configured && enabled) runner.start(); };
+  tradingApi.startAutomation = () => { if (configured) runner.start(); };
   tradingApi.stopAutomation = () => runner.stop();
 
   async function mutate(store, owner, path, input, send) {
@@ -142,6 +183,9 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
       const { venue } = input;
       if (!allowed.includes(venue)) return send(400, { error: 'This trading venue is unavailable.' });
       const [previous, positions] = await Promise.all([store.getConnection(owner, venue), store.listActivePositions(owner)]);
+      const makerInUse = venue === makerVenue && (await store.listAutomation(owner))
+        .some(job => job.kind === 'market-making' && job.nextAt != null);
+      if (makerInUse) return send(409, { error: 'Stop Market Making and wait for its quotes to clear first.' });
       const inUse = positions.some(row => row.legs.some(leg => leg.venue === venue));
       if (path.endsWith('/disconnect')) {
         if (inUse) return send(409, { error: 'Close or reconcile the active pair before disconnecting this venue.' });
@@ -165,6 +209,8 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
       }
       return send(200, { connections: await store.listConnections(owner) });
     }
+    if (path === '/api/trading/mm-start') return send(200, await makersFor(store).start(owner, input));
+    if (path === '/api/trading/mm-stop') return send(200, await makersFor(store).stop(owner, input.id));
     if (path === '/api/trading/bot-start') return send(200, await automationFor(store).start(owner, input.id));
     if (path === '/api/trading/bot-stop') return send(200, await automationFor(store).stop(owner, input.id));
     const pairs = pairsFor(store);

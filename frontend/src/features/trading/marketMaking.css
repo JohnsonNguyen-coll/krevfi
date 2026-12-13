@@ -1,0 +1,52 @@
+.maker-page { --maker-gap: 18px; }
+.maker-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--maker-gap); align-items: start; }
+.maker-section-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  min-height: 58px; padding: 13px 20px; border-bottom: 1px solid var(--line);
+}
+.maker-section-head h2 { margin: 0; font-size: 1.05rem; font-weight: 650; }
+.maker-section-head > :last-child { font-size: .84rem; }
+.maker-form {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; padding: 20px;
+}
+.maker-form .form-field { align-content: end; }
+.maker-market, .maker-form-actions { grid-column: 1 / -1; }
+.maker-input { position: relative; display: block; }
+.maker-input input { width: 100%; min-height: 42px; padding-right: 3.1rem; }
+.maker-input small { position: absolute; inset: 11px 12px auto auto; pointer-events: none; }
+.maker-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.maker-form-actions p, .maker-book-time { margin: 0; color: var(--muted); font-size: .8rem; }
+.maker-connection { border-top: 1px solid var(--line); padding: 16px 20px; }
+.maker-connection .notice { padding: 0; }
+.maker-book-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 18px 20px; gap: 14px; }
+.maker-book-metrics dt, .maker-session dt, .maker-dialog dt { color: var(--muted); font-size: .82rem; }
+.maker-book-metrics dd { font-size: clamp(1rem, 2vw, 1.45rem); overflow-wrap: anywhere; margin-top: 4px; }
+.maker-depth { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-block: 1px solid var(--line); }
+.maker-depth > div { min-width: 0; overflow: auto; }
+.maker-depth > div + div { border-left: 1px solid var(--line); }
+.maker-depth h3 { margin: 0; padding: 10px 12px 0; font-size: .84rem; }
+.maker-depth th, .maker-depth td { padding: 7px 12px; }
+.maker-depth table { font-size: .78rem; }
+.maker-level { background: linear-gradient(to left, color-mix(in srgb, currentColor 11%, transparent) var(--depth), transparent var(--depth)); }
+.maker-level td:last-child { color: var(--ink); }
+.maker-depth :is(th, td):last-child { text-align: right; }
+.maker-book-time, .maker-notice { margin: 0; padding: 11px 20px; font-size: .85rem; }
+.maker-notice:not(.negative) { color: var(--muted); }
+.maker-sessions { margin-top: var(--maker-gap); }
+.maker-session { display: grid; gap: 12px; padding: 15px 20px; }
+.maker-session + .maker-session { border-top: 1px solid var(--line); }
+.maker-session-title { display: flex; gap: 12px; align-items: center; }
+.maker-session-title h3 { margin: 0; font-size: 1rem; }
+.maker-session dl, .maker-session-quotes { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 0; font-size: .85rem; }
+.maker-session .maker-notice { padding: 0; }
+.maker-session button { justify-self: start; }
+.maker-dialog { width: min(490px, calc(100% - 32px)); }
+.maker-dialog-body { padding: 0 20px 20px; }
+.maker-dialog-body dl { display: grid; gap: 8px; margin: 0 0 14px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+.maker-dialog-body dl div { display: flex; justify-content: space-between; gap: 10px; }
+.maker-dialog-body p { color: var(--muted); font-size: .85rem; }
+@media (max-width: 850px) { .maker-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 440px) {
+  .maker-section-head, .maker-form, .maker-connection, .maker-session { padding-inline: 14px; }
+  .maker-depth th, .maker-depth td { padding-inline: 7px; }
+}

@@ -1,4 +1,4 @@
-export const appRoutes = { radar: '/app', trade: '/app/trade', positions: '/app/positions' };
+export const appRoutes = { radar: '/app', trade: '/app/trade', positions: '/app/positions', maker: '/app/market-making' };
 export const appNavigationEvent = 'krevfi:app-navigation';
 
 export function resolveAppScreen(pathname) {

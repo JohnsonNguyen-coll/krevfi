@@ -33,6 +33,7 @@ export function LandingSections() {
             {modules.map(module => <article className="feature-card" id={module.id} key={module.id}>
               <h3>{module.title}</h3><p>{module.description}</p>
               <ul className="feature-terms" aria-label={module.title + ' tools'}>{module.terms.map(term => <li key={term}>{term}</li>)}</ul>
+              {module.id === 'market-making' && <a className="button secondary compact" href="/app/market-making">Explore Market Making</a>}
             </article>)}
           </div>
         </div>

@@ -134,3 +134,5 @@
   .landing-topbar .button, .hero .button, .feature-card .button, .landing-cta .button,
   .feature-card, .venue-directory li, .workflow-grid article { transition: none; transform: none; }
 }
+
+.feature-terms + .button { margin-top: 14px; }

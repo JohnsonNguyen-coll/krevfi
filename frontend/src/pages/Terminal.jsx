@@ -4,6 +4,7 @@ import { AppFooter } from '../components/AppFooter.jsx';
 import { FundingRadar } from '../features/funding/FundingRadar.jsx';
 import { useMarketCatalog } from '../features/funding/useMarketCatalog.js';
 import { PairTrade } from '../features/trading/PairTrade.jsx';
+import { MarketMaking } from '../features/trading/MarketMaking.jsx';
 import { Positions } from '../features/trading/Positions.jsx';
 import { TradingSession } from '../features/trading/TradingSession.jsx';
 import { appNavigationEvent, appScreenFromLocation, navigateApp } from '../appRoutes.js';
@@ -39,6 +40,7 @@ export function Terminal() {
     <TradingSession>
       <div hidden={screen !== 'radar'}><FundingRadar active={screen === 'radar'} create={create} asset={asset} setAsset={setAsset} marketCatalog={marketCatalog} /></div>
       {screen === 'trade' && <PairTrade draft={draft} marketCatalog={marketCatalog} update={changes => setDraft(current => ({ ...current, ...changes }))} />}
+      {screen === 'maker' && <MarketMaking marketCatalog={marketCatalog} />}
       {screen === 'positions' && <Positions create={() => create()} marketCatalog={marketCatalog} />}
     </TradingSession>
   </main><AppFooter /></div>;

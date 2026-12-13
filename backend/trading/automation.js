@@ -71,7 +71,7 @@ export function automationService(store, pairs, enabled, now = Date.now) {
 
   async function stop(owner, id) {
     const job = typeof id === 'string' && await store.getAutomation(owner, id);
-    if (!job) throw new Error('Automatic bot not found.');
+    if (!job || job.kind === 'market-making') throw new Error('Automatic bot not found.');
     return save(owner, job, 'stopped', null);
   }
 

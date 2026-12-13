@@ -93,5 +93,51 @@ export function tradeXyzAdapter(network) {
     throw new Error('TradeXYZ order result needs reconciliation.');
   }
 
-  return { validate, market, accountState, submit };
+  const makerClient = connection => new ExchangeClient({
+    wallet: privateKeyToAccount(connection.agentKey), transport: new HttpTransport({ isTestnet: test, timeout: 8000 }),
+  });
+
+  async function makerState(connection, market) {
+    const [state, open] = await Promise.all([
+      info('clearinghouseState', { user: connection.account, dex }),
+      info('openOrders', { user: connection.account, dex }),
+    ]);
+    if (!Array.isArray(state.assetPositions) || !Array.isArray(open) || state.withdrawable == null) {
+      throw new Error('TradeXYZ account state is unavailable.');
+    }
+    const working = open.filter(row => row.coin === market.symbol);
+    return {
+      size: state.assetPositions.find(row => row.position.coin === market.symbol)?.position.szi ?? '0',
+      available: state.withdrawable, openOrders: working.length > 0, working,
+    };
+  }
+
+  async function placeMaker(connection, quotes, expiresAfter) {
+    const result = await makerClient(connection).order({
+      grouping: 'na',
+      orders: quotes.map(quote => ({
+        a: quote.marketId, b: quote.side === 'buy', p: quote.price, s: quote.quantity,
+        r: false, t: { limit: { tif: 'Alo' } }, c: quote.id,
+      })),
+    }, { expiresAfter });
+    const statuses = result.response?.data?.statuses;
+    if (statuses?.length !== quotes.length || statuses.some(status => !status?.resting && !status?.filled)) {
+      throw new Error('TradeXYZ did not confirm the post-only orders.');
+    }
+  }
+
+  async function cancelMaker(connection, quotes) {
+    await makerClient(connection).cancelByCloid({
+      cancels: quotes.map(quote => ({ asset: quote.marketId, cloid: quote.id })),
+    });
+  }
+
+  async function makerStatus(connection, id) {
+    const result = await info('orderStatus', { user: connection.account, oid: id });
+    if (result?.status === 'unknownOid') return 'unknownOid';
+    if (result?.status === 'order' && typeof result.order?.status === 'string') return result.order.status;
+    throw new Error('TradeXYZ did not confirm the order status.');
+  }
+
+  return { validate, market, accountState, submit, makerState, placeMaker, cancelMaker, makerStatus };
 }
