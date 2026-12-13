@@ -20,7 +20,7 @@ export function Landing() {
     <header className="topbar landing-topbar"><div className="topbar-inner container">
       <BrandLink />
       <nav className="landing-nav" aria-label="Main navigation">
-        <a href="#platform">Platform</a><a href="#how-it-works">How it works</a><a href="#venues">Venues</a>
+        <a href="#platform">Platform</a><a href="#market-making">Market Making</a><a href="#how-it-works">How it works</a><a href="#venues">Venues</a>
       </nav>
       <a className="button compact" href="/app">Open App</a>
     </div></header>

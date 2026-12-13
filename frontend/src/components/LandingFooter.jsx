@@ -5,7 +5,7 @@ export function LandingFooter() {
     <div className="container footer-inner">
       <div className="footer-brand">
         <BrandLink />
-        <p>Funding research and pair trading across perpetual markets.</p>
+        <p>Funding arbitrage and market making across perpetual markets.</p>
       </div>
       <nav className="footer-nav" aria-label="Platform">
         <h2>Platform</h2>
@@ -18,7 +18,7 @@ export function LandingFooter() {
         <h2>Explore</h2>
         <a href="#how-it-works">How it works</a>
         <a href="#venues">Venue coverage</a>
-        <a href="#faq">Funding essentials</a>
+        <a href="#faq">Trading essentials</a>
         <a href="/app/positions">Positions</a>
       </nav>
     </div>
