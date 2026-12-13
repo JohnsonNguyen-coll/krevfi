@@ -99,7 +99,7 @@ export function reyaAdapter() {
     };
   }
 
-  async function accountState(connection, market) {
+  async function accountState(connection, market, inspect = false) {
     const owner = ownerAddress(connection);
     const id = accountNumber(connection);
     const [summaries, positions, orders] = await Promise.all([
@@ -115,6 +115,7 @@ export function reyaAdapter() {
     return {
       size: row ? dec(row.qty).abs().mul(row.side === 'B' ? 1 : -1).toFixed() : '0',
       available: summary.freeCollateral, openOrders: orders.some(order => order.accountId === id), takerFee: null,
+      ...(inspect && { working: orders.filter(order => order.accountId === id) }),
     };
   }
 

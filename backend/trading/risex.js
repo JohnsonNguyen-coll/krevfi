@@ -93,17 +93,18 @@ export function riseAdapter(network, read = requestJson) {
     };
   }
 
-  async function accountState(connection, market) {
+  async function accountState(connection, market, inspect = false) {
     const { account } = connection;
     const [portfolio, active] = await Promise.all([
       call('portfolio/details', { account }),
-      call('orders/open', { account, market_id: market.marketId, limit: 1 }),
+      call('orders/open', { account, market_id: market.marketId, limit: inspect ? 10 : 1 }),
     ]);
     if (!Array.isArray(portfolio.positions) || !Array.isArray(active.orders) || portfolio.summary?.free_collateral == null) {
       throw new Error('RISEx account state is unavailable.');
     }
     const position = portfolio.positions.find(row => String(row.market_id) === String(market.marketId));
-    return { size: position?.size ?? '0', available: portfolio.summary.free_collateral, openOrders: active.orders.length > 0, takerFee: null };
+    return { size: position?.size ?? '0', available: portfolio.summary.free_collateral, openOrders: active.orders.length > 0, takerFee: null,
+      ...(inspect && { working: active.orders }) };
   }
 
   async function auth(connection) {

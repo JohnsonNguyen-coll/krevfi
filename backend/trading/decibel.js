@@ -68,12 +68,12 @@ export function decibelAdapter(token) {
     };
   }
 
-  async function accountState(connection, market) {
+  async function accountState(connection, market, inspect = false) {
     const account = addressKey(connection.subaccount);
     const [overview, positions, orders] = await Promise.all([
       read('account_overviews', { account }),
       read('account_positions', { account, market_address: market.marketId }),
-      read('open_orders', { account, asset_type: 'perp', limit: 1 }),
+      read('open_orders', { account, asset_type: 'perp', limit: inspect ? 10 : 1 }),
     ]);
     if (!Array.isArray(positions) || !Array.isArray(orders.items) || !Number.isFinite(orders.total_count)
         || overview.cross_available_to_trade == null || overview.valuation_unavailable) {
@@ -81,7 +81,8 @@ export function decibelAdapter(token) {
     }
     const rows = positions.filter(row => addressKey(row.market) === market.marketId && !row.is_deleted);
     if (rows.length > 1 || rows.some(row => row.is_isolated)) throw new Error('Decibel pairing requires a cross-margin position.');
-    return { size: rows[0]?.size ?? '0', available: overview.cross_available_to_trade, openOrders: orders.total_count > 0, takerFee: null };
+    return { size: rows[0]?.size ?? '0', available: overview.cross_available_to_trade, openOrders: orders.total_count > 0, takerFee: null,
+      ...(inspect && { working: orders.total_count === orders.items.length ? orders.items : null }) };
   }
 
   async function submit(connection, leg, reduceOnly, id, market) {

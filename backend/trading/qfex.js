@@ -95,12 +95,14 @@ export function qfexAdapter(network) {
     };
   }
 
-  async function accountState(connection, contract) {
+  async function accountState(connection, contract, inspect = false) {
     const [positions, orders] = await Promise.all([
       authenticatedGet(connection, '/user/positions'),
       exchange(connection, (message, send, done) => {
         if (message.authenticated) send('get_user_orders', { symbol: contract.symbol, limit: 100, offset: 0 });
-        if (Array.isArray(message.all_orders_response)) done(message.all_orders_response);
+        const response = message.all_orders_response;
+        const rows = response?.orders ?? response;
+        if (Array.isArray(rows)) done(rows.concat(response.twaps ?? []));
       }),
     ]);
     const data = positions.data ?? positions;
@@ -111,6 +113,7 @@ export function qfexAdapter(network) {
     return {
       size: dec(size).toFixed(), available: dec(available).toFixed(),
       openOrders: orders.length > 0 || (position?.open_orders ?? 0) > 0, takerFee: null,
+      ...(inspect && { working: Number(position?.open_orders ?? 0) > orders.length ? null : orders }),
     };
   }
 

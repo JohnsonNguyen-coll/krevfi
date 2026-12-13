@@ -95,17 +95,18 @@ export function arcusAdapter(network, read = requestJson) {
     };
   }
 
-  async function accountState(connection, contract) {
+  async function accountState(connection, contract, inspect = false) {
     const params = accountParams(connection);
     const [account, active] = await Promise.all([
       get('account', params),
-      get('openOrders', { ...params, market: contract.symbol, limit: 1 }),
+      get('openOrders', { ...params, market: contract.symbol, limit: inspect ? 10 : 1 }),
     ]);
     if (!Array.isArray(account.positions) || !Array.isArray(active.orders) || account.freeCollateral == null) {
       throw new Error('Arcus account state is unavailable.');
     }
     const position = account.positions.find(row => row.marketDisplayName === contract.symbol);
-    return { size: position?.size ?? '0', available: account.freeCollateral, openOrders: active.orders.length > 0, takerFee: null };
+    return { size: position?.size ?? '0', available: account.freeCollateral, openOrders: active.orders.length > 0, takerFee: null,
+      ...(inspect && { working: active.orders }) };
   }
 
   async function submit(connection, leg, reduceOnly, id, currentMarket) {

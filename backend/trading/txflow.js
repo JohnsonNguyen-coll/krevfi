@@ -69,7 +69,7 @@ export function txFlowAdapter(network, read = requestJson) {
     };
   }
 
-  async function accountState(connection, market) {
+  async function accountState(connection, market, inspect = false) {
     const user = connection.account;
     const states = await Promise.all([info('clearinghouseState', { user, accountType: 'perp' }), info('frontendOpenOrders', { user })]);
     const [account, orders] = states;
@@ -77,11 +77,12 @@ export function txFlowAdapter(network, read = requestJson) {
     const positions = account.assetPositions.map(row => row.position)
       .filter(row => String(row.coin) === String(market.marketId) || String(row.asset) === String(market.marketId) || row.coin === market.symbol);
     if (positions.length > 1 || positions.some(row => row.leverage?.type !== 'cross')) throw new Error('TxFlow pairing requires a single cross-margin position.');
-    return { size: positions[0]?.szi ?? '0', available: account.withdrawable, openOrders: orders.some(row => {
-      const order = row.order ?? row;
+    const working = orders.map(row => row.order ?? row).filter(order => {
       const identity = order.instrumentId ?? order.asset ?? order.symbol ?? order.coin;
       return identity == null || String(identity) === String(market.marketId) || identity === market.symbol || identity === market.symbol.replace(/-USDC$/, '');
-    }), takerFee: null };
+    });
+    return { size: positions[0]?.szi ?? '0', available: account.withdrawable, openOrders: working.length > 0,
+      takerFee: null, ...(inspect && { working }) };
   }
 
   async function submit(connection, leg, reduceOnly, id) {

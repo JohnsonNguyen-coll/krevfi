@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import { dec, positiveLevels } from './book.js';
 import { makerQuotes, marketMakingService } from './marketMaking.js';
+import { sameRestingOrders } from './restingOrders.js';
 import { tradingStore } from './store.js';
 
 const input = { asset: 'GOLD', orderUsd: 25, inventoryUsd: 75, distanceBps: 15, refreshSeconds: 10, durationMinutes: 2 };
@@ -50,7 +51,7 @@ function fixture() {
     service, placements, cancellations, store,
     advance: async id => service.advance(owner, store.getAutomation(owner, id)),
     change: (status, shouldReject, elapsed = 0) => { orderStatus = status; reject = shouldReject; time += elapsed; },
-    showWorking: () => { working = placements.at(-1).map(quote => ({ cloid: quote.id, sz: quote.quantity })); },
+    showWorking: () => { working = placements.at(-1).map(quote => ({ cloid: quote.id, sz: quote.quantity, side: quote.side === 'buy' ? 'B' : 'A', limitPx: quote.price })); },
   };
 }
 
@@ -114,10 +115,15 @@ function venueFixture(venue) {
   const store = tradingStore(':memory:', randomBytes(32), 'mainnet');
   store.putConnection(owner, venue, 'shared', { key: 'pair-credential' });
   const posted = [], closed = [], cancelled = [];
-  const control = { size: '0', fill: '0', pending: false, mid: 100 };
+  const put = store.putAutomation.bind(store);
+  store.putAutomation = (...args) => { control.writes++; return put(...args); };
+  const control = { writes: 0, size: '0', fill: '0', pending: false, mid: 100 };
   const adapter = {
     validate: async c => { assert.equal(c.key, 'pair-credential'); return c.account; },
-    makerState: async () => ({ size: control.size, openOrders: false, available: '1000' }),
+    makerState: async (_, market, inspect) => ({
+      size: control.size, available: '1000', openOrders: Boolean(inspect && control.working),
+      working: inspect ? control.working : undefined,
+    }),
     postQuote: async (_, q) => {
       assert.equal(store.listAutomation(owner)[0].quotes.at(-1).id, q.id);
       posted.push(q);
@@ -134,7 +140,7 @@ function venueFixture(venue) {
   };
   const service = marketMakingService(store, { [venue]: adapter }, async (_, selected) => {
     assert.equal(selected, venue);
-    return { ...marketAt(Date.now()), symbol: 'NVDA', bids: positiveLevels([[control.mid - 1, 2]]),
+    return { ...marketAt(Date.now()), symbol: 'NVDA', tick: dec(1), bids: positiveLevels([[control.mid - 1, 2]]),
       asks: positiveLevels([[control.mid + 1, 2]]) };
   }, true);
   return { control, posted, closed, cancelled,
@@ -143,7 +149,54 @@ function venueFixture(venue) {
     advance: id => service.advance(owner, store.getAutomation(owner, id)) };
 }
 
+function openRows(q) {
+  const { id, side, symbol, marketId, price, quantity } = q;
+  const buy = side === 'buy';
+  const short = Number.parseInt(id.slice(0, 12), 16);
+  const long = BigInt('0x' + id.slice(0, 16)).toString();
+  return {
+    risex: { client_order_id: long, order_id: id, market_id: marketId, side: buy ? 0 : 1, post_only: true,
+      size_steps: dec(quantity).mul(100).toNumber(), price_ticks: Number(price) },
+    arcus: { clientId: id, orderId: id, marketId, side: side.toUpperCase(), price, remainingSize: quantity },
+    lighter: { client_order_index: short, market_index: marketId, is_ask: !buy, price, remaining_base_amount: quantity },
+    ondo: { clientOrderId: id, market: symbol, side, price, size: quantity, filledSize: '0' },
+    bullet: { clientOrderId: String(short), symbol, side: side.toUpperCase(), price, origQty: quantity, executedQty: '0' },
+    txflow: { cloid: id, coin: symbol, side: buy ? 'B' : 'A', limitPx: price, sz: quantity },
+    decibel: { client_order_id: id, market: marketId, is_buy: buy, price: Number(price), remaining_size: Number(quantity) },
+    reya: { clientOrderId: long, orderId: id, symbol, side: buy ? 'B' : 'A', limitPx: price, qty: quantity, cumQty: '0' },
+    qfex: { client_order_id: id, order_id: id, symbol, side: side.toUpperCase(), price, quantity_remaining: quantity },
+  };
+}
+
 for (const venue of ['risex', 'arcus', 'lighter', 'ondo', 'bullet', 'txflow', 'decibel', 'reya', 'qfex']) {
+  test(venue + ' keeps verified orders with a single scheduling write and rejects changed or duplicate orders', async () => {
+    const t = venueFixture(venue);
+    const { id } = await t.start();
+    const job = await t.advance(id);
+    const rows = job.quotes.map(q => openRows(q)[venue]).reverse();
+    t.control.working = rows;
+    t.control.writes = 0;
+    const kept = await t.advance(id);
+    assert.deepEqual(kept.quotes, job.quotes);
+    assert.equal(t.posted.length, 2);
+    assert.equal(t.cancelled.length, 0);
+    assert.equal(t.control.writes, 1);
+    const market = { marketId: job.marketId, tick: dec(1), step: dec('0.01'), symbol: job.symbol };
+    const check = working => sameRestingOrders(job, market, { working, openOrders: true });
+    assert.equal(check([rows[0], rows[0]]), false);
+    assert.equal(check(rows.slice(1)), false);
+    const original = job.quotes[0];
+    for (const change of [{ quantity: '0.01' }, { price: '98' }, { side: 'sell' }, { id: 'f'.repeat(32) }]) {
+      assert.equal(check([rows[0], openRows({ ...original, ...change })[venue]]), false);
+    }
+    t.control.writes = 0;
+    t.control.mid += 1;
+    await t.advance(id);
+    assert.equal(t.cancelled.length, 2);
+    assert.equal(t.posted.length, 4);
+    assert.equal(t.control.writes, 4);
+  });
+
   test(venue + ' routes maker orders through the saved pair connection', async () => {
     const t = venueFixture(venue);
     const { id } = await t.start();
@@ -183,5 +236,35 @@ test('external changes prevent a reduce-only exit and new quotes', async () => {
   await t.stop(id);
   assert.equal((await t.advance(id)).status, 'paused');
   assert.equal(t.closed.length, 0);
+  assert.equal(t.posted.length, 2);
+});
+
+test('retains six quotes in any order and still clears all levels on stop', async () => {
+  const t = venueFixture('decibel');
+  const { id } = await t.start({ levels: 3, distanceBps: 125, orderUsd: 60 });
+  const job = await t.advance(id);
+  assert.equal(job.quotes.length, 6);
+  t.control.working = job.quotes.map(q => openRows(q).decibel).reverse();
+  t.control.writes = 0;
+  await t.advance(id);
+  assert.equal(t.control.writes, 1);
+  assert.equal(t.cancelled.length, 0);
+  assert.equal(t.posted.length, 6);
+  await t.stop(id);
+  assert.equal((await t.advance(id)).status, 'stopped');
+  assert.equal(t.cancelled.length, 6);
+});
+
+test('a partial fill even before the inventory update prevents retaining stale orders', async () => {
+  const t = venueFixture('ondo');
+  const { id } = await t.start();
+  const job = await t.advance(id);
+  t.control.working = job.quotes.map(q => openRows(q).ondo);
+  t.control.working[0].filledSize = '0.1';
+  t.control.fill = '0.1';
+  const paused = await t.advance(id);
+  assert.equal(paused.status, 'paused');
+  assert.equal(paused.inventory, '0.1');
+  assert.equal(t.cancelled.length, 2);
   assert.equal(t.posted.length, 2);
 });

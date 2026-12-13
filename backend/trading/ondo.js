@@ -67,11 +67,11 @@ export function ondoAdapter() {
     };
   }
 
-  async function accountState(connection, market) {
+  async function accountState(connection, market, inspect = false) {
     const [balance, positions, open] = await Promise.all([
       request('/v1/perps/balance', {}, connection),
       request('/v1/perps/positions', {}, connection),
-      request('/v1/perps/orders', { market: market.symbol, status: 'open', limit: 1 }, connection),
+      request('/v1/perps/orders', { market: market.symbol, status: 'open', limit: inspect ? 10 : 1 }, connection),
     ]);
     if (balance.availableMargin == null || balance.underLiquidation || !Array.isArray(positions) || !Array.isArray(open)) {
       throw new Error('Ondo account state is unavailable.');
@@ -83,7 +83,8 @@ export function ondoAdapter() {
     const position = rows[0];
     const size = position && position.direction !== 'neutral'
       ? dec(position.netQuantity).abs().mul(position.direction === 'long' ? 1 : -1).toFixed() : '0';
-    return { size, openOrders: open.length > 0, available: balance.availableMargin, takerFee: null };
+    return { size, openOrders: open.length > 0, available: balance.availableMargin, takerFee: null,
+      ...(inspect && { working: open }) };
   }
 
   async function submit(connection, leg, reduceOnly, id) {

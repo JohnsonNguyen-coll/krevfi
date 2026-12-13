@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { sameRestingOrders } from './restingOrders.js';
 import Decimal from 'decimal.js';
 import { dec, onStep, prepareLeg, validateBook } from './book.js';
 import { tradeAssets } from './pairs.js';
@@ -191,18 +192,24 @@ export function marketMakingService(store, adapters, readMarket, enabled, now = 
     };
     let stopping = ['stopping', 'cleanup', 'closing', 'submitting'].includes(job.status) || !enabled ||
       now() >= job.endAt || now() - job.nextAt > 30000;
-    if (!stopping && job.status === 'quoting' && job.quotes.length && adapter.placeMaker) {
+    if (!stopping && job.status === 'quoting' && job.quotes.length) {
       try {
         const market = await marketNow();
-        const state = await adapter.makerState(connection, market);
-        const unchanged = dec(state.size).eq(job.inventory) && state.working?.length === job.quotes.length
-          && job.quotes.every(q => state.working.some(r => r.cloid === q.id && dec(r.sz).eq(q.quantity)));
-        if (unchanged && dec(state.available).gte(job.orderUsd * 2)) {
-          const plan = makerQuotes(market, job, dec(job.inventory), job.maxQuantity, now());
-          if (dec(mark(job, plan.mid)).lte(-job.stopUsd)) { job.lossTriggered = true; stopping = true; }
-          else if (plan.legs.length === job.quotes.length && plan.legs.every(l => job.quotes.some(q =>
-            q.side === l.side && q.price === l.price && q.quantity === l.quantity))) {
-            return update({ mid: plan.mid, volatility: plan.volatility, pnl: mark(job, plan.mid),
+        const plan = makerQuotes(market, job, dec(job.inventory), job.maxQuantity, now());
+        const pnl = mark(job, plan.mid);
+        const unchanged = plan.legs.length === job.quotes.length && plan.legs.every(leg => job.quotes.some(q =>
+          q.side === leg.side && q.price === leg.price && q.quantity === leg.quantity));
+        // Skip the extra account read when a replacement is already necessary.
+        if (dec(pnl).lte(-job.stopUsd)) {
+          job.lossTriggered = true;
+          stopping = true;
+        } else if (unchanged) {
+          const state = await adapter.makerState(connection, market, true);
+          validateBook(market, now(), 5000);
+          const available = dec(state.available);
+          if (now() < job.endAt && dec(state.size).eq(job.inventory) && available.isFinite() &&
+              available.gte(job.orderUsd * 2) && sameRestingOrders(job, market, state)) {
+            return update({ mid: plan.mid, volatility: plan.volatility, distance: plan.distance, pnl,
               nextAt: Math.min(job.endAt, now() + job.refreshSeconds * 1000) });
           }
         }

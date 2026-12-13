@@ -168,5 +168,21 @@ export function lighterAdapter(network, env, root) {
     if (row?.status === 'filled' || row?.status?.startsWith('canceled')) return row.filled_base_amount;
   }
 
-  return { validate, market, accountState, submit, makerState: accountState, postQuote, cancelQuote, settledQuote };
+  async function makerState(c, market, inspect = false) {
+    if (!inspect) return accountState(c, market);
+    const index = Number(c.accountIndex);
+    const [state, active] = await Promise.all([
+      accountState(c, market),
+      signer(c, 'token').then(({ token }) => get('accountActiveOrders', {
+        account_index: index, market_id: market.marketId,
+      }, token)),
+    ]);
+    const working = active.orders;
+    if (active.code !== 200 || !Array.isArray(working) || working.some(r => r.owner_account_index !== index)) {
+      throw new Error('Lighter open orders are unavailable.');
+    }
+    return { ...state, working };
+  }
+
+  return { validate, market, accountState, submit, makerState, postQuote, cancelQuote, settledQuote };
 }

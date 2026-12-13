@@ -105,7 +105,7 @@ export function bulletAdapter() {
     };
   }
 
-  async function accountState(connection, contract) {
+  async function accountState(connection, contract, inspect = false) {
     const address = connection.ownerAddress;
     const [account, positions, orders] = await Promise.all([
       read('/fapi/v3/account', { address }),
@@ -115,7 +115,8 @@ export function bulletAdapter() {
     if (account.availableBalance == null || !Array.isArray(positions) || !Array.isArray(orders)) throw new Error('Bullet account state is unavailable.');
     const matches = positions.filter(row => row.symbol === contract.symbol && !dec(row.positionAmt).isZero());
     if (matches.length > 1 || matches.some(row => row.marginType?.toLowerCase() === 'isolated')) throw new Error('Bullet pairing requires a cross-margin position.');
-    return { size: matches[0]?.positionAmt ?? '0', available: account.availableBalance, openOrders: orders.length > 0, takerFee: null };
+    return { size: matches[0]?.positionAmt ?? '0', available: account.availableBalance, openOrders: orders.length > 0, takerFee: null,
+      ...(inspect && { working: orders }) };
   }
 
   async function submit(connection, leg, reduceOnly, id, market) {
