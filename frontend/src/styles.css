@@ -102,7 +102,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 .eyebrow{color:var(--accent);font:600 .875rem/1.4 var(--body-font);margin:0 0 10px}
 h1,h2,h3,p{margin-top:0}
 h1,h2,h3{line-height:1.09}
-.hero h1{font-size:clamp(2.8rem,6.05vw,6.65rem);line-height:1.01;letter-spacing:-.066em;font-weight:700;margin:0 0 18px}
+.hero h1{font-size:clamp(2.8rem,6.85vw,6.95rem);line-height:1.01;letter-spacing:-.066em;font-weight:700;margin:0 0 18px}
 .hero h1 em{display:block;white-space:nowrap;font-style:normal;color:var(--accent);text-shadow:0 0 38px #ff673029}
 .lede{max-width:43ch;color:#d0d0d0;font-size:1.02rem;margin:0 0 22px}
 .preview-panel{min-width:0;padding:24px 24px 14px;border:1px solid var(--line-strong);border-radius:13px;background:#151515ee;box-shadow:0 30px 85px #000a;backdrop-filter:blur(10px)}
@@ -187,7 +187,7 @@ input,select{min-height:39px;background:var(--field);border:1px solid var(--line
 .leg strong{font-size:1.05rem}
 dd{margin:0;font-family:var(--number)}
 @media(max-width:1000px){.container,.topbar-inner{width:calc(100% - 48px)}.hero-grid{gap:28px}.preview-panel{padding:15px}.app-nav{gap:13px}}
-@media(max-width:760px){.container,.topbar-inner{width:calc(100% - 32px)}.hero-grid{grid-template-columns:1fr}.hero{padding:44px 0 32px}.hero h1{font-size:clamp(2.5rem,8vw,4.5rem)}.landing-nav{gap:12px}.workflow{padding-block:48px}.workflow-grid{grid-template-columns:1fr;gap:5px}.topbar-inner.with-app-nav{display:grid;grid-template-columns:1fr auto;gap:10px;padding-block:13px}.app-nav{grid-row:2;grid-column:1/-1;margin:0;flex-wrap:wrap}.app-nav a,.app-nav summary{white-space:nowrap}.app-title{align-items:flex-start;flex-direction:column}.pair-grid{grid-template-columns:1fr}.ticker-label{padding-inline:16px}.chart-legend{gap:8px}}
+@media(max-width:760px){.container,.topbar-inner{width:calc(100% - 32px)}.workflow{padding-block:48px}.workflow-grid{grid-template-columns:1fr;gap:5px}.topbar-inner.with-app-nav{display:grid;grid-template-columns:1fr auto;gap:10px;padding-block:13px}.app-nav{grid-row:2;grid-column:1/-1;margin:0;flex-wrap:wrap}.app-nav a,.app-nav summary{white-space:nowrap}.app-title{align-items:flex-start;flex-direction:column}.pair-grid{grid-template-columns:1fr}.ticker-label{padding-inline:16px}.chart-legend{gap:8px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important}.chart-line{stroke-dasharray:none}}
 
 .venue-name,.ticker-pair{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
@@ -215,6 +215,4 @@ dd{margin:0;font-family:var(--number)}
   .topbar-inner { gap: 10px; }
   .wordmark { font-size: 1.45rem; gap: 6px; }
   .wordmark img { width: 30px; height: 30px; }
-  .landing-nav { font-size: .8rem; gap: 9px; }
-  .landing-nav .button { padding-inline: 10px; white-space: nowrap; }
 }

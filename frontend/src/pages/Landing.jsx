@@ -20,7 +20,7 @@ export function Landing() {
     <header className="topbar landing-topbar"><div className="topbar-inner container">
       <BrandLink />
       <nav className="landing-nav" aria-label="Main navigation">
-        <a href="#platform">Platform</a><a href="#market-making">Market Making</a><a href="#how-it-works">How it works</a><a href="#venues">Venues</a>
+        <a href="#platform">Platform</a><a href="#how-it-works">How it works</a><a href="#venues">Venues</a>
       </nav>
       <a className="button compact" href="/app">Open App</a>
     </div></header>
@@ -29,7 +29,6 @@ export function Landing() {
         <FireWaves />
         <div className="hero-grid container">
           <div className="hero-copy">
-            <p className="eyebrow">Cross-venue funding arbitrage</p>
             <h1>Find the <em>funding gap.</em></h1>
             <p className="lede">Compare funding and fees across venues, then build both sides of a trade in one place.</p>
             <a className="button" href="/app">Open App</a>
@@ -39,7 +38,7 @@ export function Landing() {
             <div className="chart-legend"><span>Short funding</span><span>Long funding</span><strong>+21.90% <small>APR</small></strong></div>
             <FundingPreviewChart />
             <div className="preview-table-wrap"><table className="preview-table"><thead><tr><th>Asset</th><th>Long</th><th>Short</th><th>7D spread</th><th>APR</th></tr></thead>
-              <tbody>{rows.map(([asset, long, short, spread, apr]) => <tr key={asset}><td><Asset id={asset} /></td><td><Venue id={long} /></td><td><Venue id={short} /></td><td className="number positive">{spread}</td><td className="number positive">{apr}</td></tr>)}</tbody>
+              <tbody>{rows.map(([asset, long, short, spread, apr]) => <tr key={asset}><td><Asset id={asset} /></td><td><span className="preview-side">Long </span><Venue id={long} /></td><td><span className="preview-side">Short </span><Venue id={short} /></td><td className="number positive">{spread}</td><td className="number positive">{apr}</td></tr>)}</tbody>
             </table></div>
           </div>
         </div>
