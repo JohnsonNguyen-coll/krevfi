@@ -89,7 +89,8 @@ export function decibelAdapter(token) {
     const signer = addressKey(apiWallet(connection.apiWalletKey).accountAddress.toString());
     if (signer === account) throw new ConnectionError(
       'This is the API wallet address. Enter the trading subaccount address from Decibel instead.', 'decibel_signer_address');
-    const [delegations, overview] = await Promise.all([
+    // A non-subaccount can return a view abort before the more specific overview 404.
+    const [permissions, summary] = await Promise.allSettled([
       // The REST delegation summary can omit perp grants when a wallet also trades spot.
       requestJson('https://api.mainnet.aptoslabs.com', '/v1/view', {}, {
         method: 'POST',
@@ -99,14 +100,17 @@ export function decibelAdapter(token) {
           type_arguments: [], arguments: [account],
         }),
       }),
-      read('account_overviews', { account }).catch(error => {
-        if (error.message === 'Upstream HTTP 404') throw new ConnectionError(
-          'Decibel could not find this trading subaccount on mainnet. Check the subaccount address in Decibel, not the API wallet or owner address.',
-          'decibel_subaccount_missing');
-        throw error;
-      }),
+      read('account_overviews', { account }),
     ]);
-    checkDecibelPermission(delegations, signer);
+    if (summary.status === 'rejected') {
+      if (summary.reason?.message === 'Upstream HTTP 404') throw new ConnectionError(
+        'Subaccount not found. In Decibel Accounts, copy the address next to Main or your chosen subaccount under Subaccounts. Do not enter an API wallet address.',
+        'decibel_subaccount_missing');
+      throw summary.reason;
+    }
+    if (permissions.status === 'rejected') throw permissions.reason;
+    const overview = summary.value;
+    checkDecibelPermission(permissions.value, signer);
     if (overview?.cross_available_to_trade == null || overview.valuation_unavailable)
       throw new ConnectionError('Decibel account valuation is temporarily unavailable.', 'decibel_valuation', 503);
     return account;

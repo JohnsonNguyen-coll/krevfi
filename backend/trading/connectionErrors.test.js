@@ -11,9 +11,12 @@ test('Decibel distinguishes the signer, missing subaccount, grants and service e
   const credentials = { subaccount: account, apiWalletKey: wallet.privateKey.toString() };
   const adapter = decibelAdapter('test');
   let status = 404;
+  let viewStatus = 400;
   const grants = [];
   t.mock.method(globalThis, 'fetch', async url => {
     assert.ok(!String(url).includes(credentials.apiWalletKey));
+    if (url.pathname === '/v1/view' && viewStatus !== 200) return Response.json({}, { status: viewStatus });
+    if (status === 404) await new Promise(resolve => setTimeout(resolve, 10));
     return url.pathname === '/v1/view' ? Response.json([{ entries: grants }])
       : Response.json({ cross_available_to_trade: 0 }, { status });
   });
@@ -21,6 +24,9 @@ test('Decibel distinguishes the signer, missing subaccount, grants and service e
   const store = { putConnection: t.mock.fn() };
   const verify = () => verifyAndSave(store, 'user', 'decibel', adapter, credentials);
   await assert.rejects(verify(), { code: 'decibel_subaccount_missing' });
+  status = 200;
+  await assert.rejects(verify(), { code: 'venue_unavailable' });
+  viewStatus = 200;
   status = 403;
   await assert.rejects(verify(), { code: 'decibel_node_access', status: 502 });
   status = 200;
