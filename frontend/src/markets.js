@@ -37,7 +37,7 @@ export const assetInfo = id => {
   };
 };
 
-export const phaseTwo = ['Market Making', 'Yield', 'Rewards'];
+export const phaseTwo = ['Yield', 'Rewards'];
 export const presetRanges = [{ label: '24H', days: 1 }, { label: '3D', days: 3 }, { label: '7D', days: 7 }, { label: '30D', days: 30 }];
 export const day = 86_400_000;
 export const platformRate = 0.0003;

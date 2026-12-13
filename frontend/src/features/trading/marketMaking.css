@@ -50,3 +50,41 @@
   .maker-section-head, .maker-form, .maker-connection, .maker-session { padding-inline: 14px; }
   .maker-depth th, .maker-depth td { padding-inline: 7px; }
 }
+
+.maker-switches, .maker-advanced { grid-column: 1 / -1; border-block: 1px solid var(--line); padding: 8px 0; }
+.maker-switches label { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; gap: 12px; cursor: pointer; }
+.maker-switches strong, .maker-advanced summary, .maker-rewards strong, .maker-ladder h3 { font-size: .88rem; font-weight: 600; margin: 0; }
+.maker-switches small, .maker-advanced p, .maker-rewards p, .maker-ladder p {
+  display: block; font-size: .78rem; color: var(--muted); margin: 3px 0 0; line-height: 1.45;
+}
+.maker-switches input[role=switch] {
+  appearance: none; flex: 0 0 36px; width: 36px; height: 21px; min-height: 0; padding: 3px; border: 0;
+  background: #454545; border-radius: 20px; cursor: pointer;
+}
+.maker-switches input::before { content: ""; display: block; width: 15px; height: 15px; background: white; border-radius: 50%; }
+.maker-switches input:checked { background: var(--accent); }
+.maker-switches input:checked::before { transform: translateX(15px); background: #151515; }
+.maker-advanced summary { cursor: pointer; padding: 5px 0; }
+.maker-advanced > div { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; padding-block: 10px; }
+.maker-ladder { padding: 16px 20px 6px; }
+.maker-ladder > div { display: flex; justify-content: space-between; gap: 5px; font-size: .82rem; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.maker-ladder > div span:nth-child(2) { color: var(--muted); }
+.maker-rewards { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 16px; align-items: end; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.maker-progress progress { width: 100%; display: block; height: 8px; margin: 8px 0; accent-color: var(--accent); }
+.maker-page .form-field, .maker-rewards > * { min-width: 0; }
+.maker-session-title { flex-wrap: wrap; }
+.maker-session-title .position-status { margin-left: auto; }
+.maker-page .maker-session dd, .maker-book-metrics dd { margin-inline-start: 0; }
+.maker-form-actions > button { width: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .maker-switches input::before { transition: transform .18s ease; }
+  .maker-advanced[open] > div { animation: maker-reveal .18s ease-out; }
+  @keyframes maker-reveal { from { opacity: 0; transform: translateY(-4px); } }
+}
+@media (max-width: 900px) { .maker-rewards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) {
+  .maker-ladder { padding-inline: 12px; }
+  .maker-ladder > div { font-size: .72rem; }
+  .maker-rewards { grid-template-columns: minmax(0,1fr); }
+  .maker-form .form-field:nth-child(-n+2) { grid-column: 1 / -1; }
+}

@@ -3,7 +3,7 @@
 ## Layout
 
 - The landing page introduces the workflow, shows a labeled market preview, and links directly to the public Funding Radar.
-- The app uses horizontal navigation for Funding Radar, Pair Trade, Positions, and More. Market Making, Yield, and Rewards appear in More with a Coming soon label.
+- The app uses horizontal navigation for Funding Radar, Pair Trade, Market Making, Positions, and More. Yield and Rewards appear in More with a Coming soon label.
 - Venue permissions belong inside the selected leg of Create Bot. Use text labels for actions and states.
 - Build native keyboard interaction into controls. Keep text and actions visible with browser zoom and at narrow widths.
 
