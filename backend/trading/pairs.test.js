@@ -9,9 +9,9 @@ import { tradingStore } from './store.js';
 
 const owner = 'did:privy:tester';
 
-function setup({ failVenue, enabled = true, openingBook, orderBooks, beforeAccount, beforeMarket, beforeSubmit, fillSize } = {}) {
+function setup({ venues = ['qfex', 'tradexyz'], failVenue, enabled = true, openingBook, orderBooks, beforeAccount, beforeMarket, beforeSubmit, fillSize } = {}) {
   const store = tradingStore(':memory:', randomBytes(32), 'testnet');
-  const sizes = { qfex: dec(0), tradexyz: dec(0) };
+  const sizes = Object.fromEntries(venues.map(venue => [venue, dec(0)]));
   const calls = [];
   const adapters = Object.fromEntries(Object.keys(sizes).map(venue => {
     store.putConnection(owner, venue, venue + '-account', { secret: 'test' });
@@ -40,7 +40,7 @@ function setup({ failVenue, enabled = true, openingBook, orderBooks, beforeAccou
     }];
   }));
   const service = pairService(store, adapters, enabled, orderBooks);
-  const review = () => service.quote(owner, { asset: 'NVDA', long: 'tradexyz', short: 'qfex', notional: 400, slippageBps: 25 });
+  const review = () => service.quote(owner, { asset: 'NVDA', long: venues[1], short: venues[0], notional: 400, slippageBps: 25 });
   async function refreshAfterVenueLag(position) {
     position.attempt.time -= 12001;
     store.putPosition(owner, position);
@@ -470,3 +470,61 @@ test('uses only fresh full RISEx order book snapshots for the requested market',
   assert.equal(decodeOrderBook('risex', { marketId: 22 }, frame, now), undefined);
   assert.equal(decodeOrderBook('risex', contract, frame, now + 2_000), undefined);
 });
+
+for (const closing of [false, true]) test('rechecks both books after saving ' + (closing ? 'close' : 'open') + ' intent', async () => {
+  let moved = false;
+  const { store, service, review, calls } = setup({ orderBooks: {
+    warm() {}, read() {},
+    latest: venue => moved && venue === 'qfex' ? {
+      time: Date.now() + 100, bids: positiveLevels([[80, 10]]), asks: positiveLevels([[120, 10]]),
+    } : undefined,
+  } });
+  let quote = await review();
+  if (closing) {
+    const open = await service.execute(owner, quote.id);
+    quote = await service.quote(owner, { positionId: open.id, slippageBps: 25 });
+  }
+  const save = store.putPosition;
+  store.putPosition = (...args) => { save(...args); moved = true; };
+  await assert.rejects(service.execute(owner, quote.id), /cannot fill/);
+  assert.equal(calls.length, closing ? 2 : 0);
+  assert.equal(store.listPositions(owner)[0].status, closing ? 'open' : 'no_fill');
+});
+
+test('rejects a changed lot before either leg is sent', async () => {
+  let changed = false;
+  const { service, review, calls } = setup({ openingBook: venue => changed && venue === 'qfex' ? { step: dec(1) } : {} });
+  const quote = await review();
+  changed = true;
+  await assert.rejects(service.execute(owner, quote.id), /market changed/);
+  assert.equal(calls.length, 0);
+});
+
+test('serializes confirmation writes even when the first database write is slow', async () => {
+  const { store, service, review } = setup();
+  const save = store.putPosition;
+  let writing = false;
+  store.putPosition = async (...args) => {
+    assert.equal(writing, false);
+    writing = true;
+    await new Promise(resolve => setImmediate(resolve));
+    save(...args);
+    writing = false;
+  };
+  const result = await service.execute(owner, (await review()).id);
+  assert.equal(result.status, 'open');
+});
+
+const venues = ['qfex', 'tradexyz', 'lighter', 'reya', 'decibel', 'bullet', 'ondo', 'arcus', 'risex', 'txflow'];
+for (const [i, long] of venues.entries()) {
+  const short = venues[(i + 1) % venues.length];
+  test('paired service opens and reduces ' + long + ' long and ' + short + ' short', async () => {
+    const { service, review, calls } = setup({ venues: [short, long] });
+    const open = await service.execute(owner, (await review()).id);
+    assert.equal(open.status, 'open');
+    const close = await service.quote(owner, { positionId: open.id, slippageBps: 25 });
+    assert.deepEqual(close.legs.map(l => [l.venue, l.side]), [[long, 'sell'], [short, 'buy']]);
+    assert.equal((await service.execute(owner, close.id)).status, 'closed');
+    assert.deepEqual(calls.map(c => c.reduceOnly), [false, false, true, true]);
+  });
+}

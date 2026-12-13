@@ -221,8 +221,14 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     return position;
   }
 
-  function checkExecutionBook(leg, market, maxAge) {
-    if (market.symbol !== leg.symbol || market.marketId !== leg.marketId) throw new Error('A venue market changed. Request a new quote.');
+  function checkExecutionBook(leg, market, maxAge, opening = false) {
+    const qty = dec(leg.quantity);
+    const limit = dec(leg.limit);
+    if (market.symbol !== leg.symbol || market.marketId !== leg.marketId ||
+        !qty.div(market.step).isInteger() || !market.priceLimit(limit, leg.side).eq(limit) ||
+        (market.maximum != null && qty.gt(market.maximum)) ||
+        (opening && (market.reduceOnly || qty.lt(market.minimum) ||
+          (market.minimumNotional != null && qty.mul(limit).lt(market.minimumNotional))))) throw new Error('A venue market changed. Request a new quote.');
     const latest = orderBooks?.latest?.(leg.venue, leg);
     const book = latest && latest.time > market.time ? latest : market;
     validateBook(book, Date.now(), maxAge);
@@ -233,7 +239,7 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
     try {
       const result = await current.adapter.submit(current.connection, leg, reduceOnly, submission.id, current.market);
       const size = dec(result.size);
-      if (size.isFinite() && size.gte(0) && size.lte(leg.quantity)) {
+      if (size.isFinite() && size.gte(0) && size.lte(leg.quantity) && (!result.rejected || size.isZero())) {
         return { ...submission, ...result, clientId: submission.id, size: size.toFixed(), status: 'confirmed' };
       }
     } catch {}
@@ -327,16 +333,30 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
         throw new Error('Position size changed. Request a new close quote.');
       }
     }
-    for (const leg of legs) {
-      const { market } = contexts.find(candidate => candidate.venue === leg.venue);
-      checkExecutionBook(leg, market, action === 'open' ? 5_000 : undefined);
-    }
-    if (expires <= Date.now()) throw new Error('Quote expired before order submission.');
+    const checkBoth = () => {
+      for (const leg of legs) {
+        const { market } = contexts.find(candidate => candidate.venue === leg.venue);
+        checkExecutionBook(leg, market, action === 'open' ? 5_000 : undefined, action === 'open');
+      }
+      if (expires <= Date.now()) throw new Error('Quote expired before order submission.');
+    };
+    checkBoth();
+    const previous = action === 'close' ? structuredClone(position) : null;
     const submissions = legs.map(leg => ({ venue: leg.venue, id: orderId(), status: 'unknown' }));
     position.closeCaps = contexts.map(({ venue }) => legs.find(leg => leg.venue === venue)?.quantity ?? '0');
     position.status = action === 'open' ? 'opening' : 'closing';
     position.attempt = { time: Date.now(), action, quoteId: id, orders: submissions };
     await store.putPosition(owner, position);
+    // The durable intent can take longer than the remaining quote lifetime.
+    try {
+      checkBoth();
+    } catch (error) {
+      await store.putPosition(owner, previous ?? { ...position, status: 'no_fill', closeCaps: ['0', '0'],
+        sizes: ['0', '0'], attempt: { ...position.attempt, orders: [], skipped: true } });
+      throw error;
+    }
+    // Submit in parallel, but never let a delayed write overwrite a newer fill.
+    let writes = Promise.resolve();
     const results = await Promise.allSettled(legs.map(async (leg, index) => {
       const current = contexts.find(candidate => candidate.venue === leg.venue);
       const result = await submitLeg(current, leg, action === 'close', submissions[index]);
@@ -345,7 +365,9 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
       if (action === 'open' && dec(result.size).gt(0)) position.everOpen = true;
       const slot = contexts.indexOf(current);
       position.closeCaps[slot] = action === 'open' ? result.size : dec(position.closeCaps[slot]).minus(result.size).toFixed();
-      await store.putPosition(owner, position);
+      const snapshot = structuredClone(position);
+      writes = writes.catch(() => {}).then(() => store.putPosition(owner, snapshot));
+      await writes;
     }));
     const writeFailure = results.find(result => result.status === 'rejected');
     if (writeFailure) throw writeFailure.reason;

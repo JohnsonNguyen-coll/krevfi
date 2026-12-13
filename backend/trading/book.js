@@ -7,8 +7,11 @@ export const positiveLevels = levels => levels
   .filter(([price, size]) => price.isFinite() && size.isFinite() && price.gt(0) && size.gt(0));
 
 export function validateBook({ bids, asks, time }, now = Date.now(), maxAge = 15_000) {
+  const valid = (levels, bids) => levels.every(([price, size], i) =>
+    price.isFinite() && price.gt(0) && size.isFinite() && size.gt(0) &&
+    (!i || (bids ? price.lte(levels[i - 1][0]) : price.gte(levels[i - 1][0]))));
   if (!Number.isFinite(time) || time < now - maxAge || time > now + 3000 || !bids.length || !asks.length ||
-    bids[0][0].gte(asks[0][0])) throw new Error('The venue order book is stale or unavailable.');
+    !valid(bids, true) || !valid(asks, false) || bids[0][0].gte(asks[0][0])) throw new Error('The venue order book is stale or unavailable.');
 }
 
 export function walk(levels, quantity, side, limit) {
@@ -46,7 +49,7 @@ export function prepareLeg(market, side, quantity, capBps) {
   const levels = side === 'buy' ? market.asks : market.bids;
   const cap = levels[0][0].mul(dec(1).plus(dec(capBps).div(10_000).times(side === 'buy' ? 1 : -1)));
   const limit = market.priceLimit(cap, side);
-  if (side === 'buy' ? limit.gt(cap) : limit.lt(cap)) throw new Error('Cannot round the slippage limit safely.');
+  if (!limit.isFinite() || limit.lte(0) || (side === 'buy' ? limit.gt(cap) : limit.lt(cap))) throw new Error('Cannot round the slippage limit safely.');
   const depth = walk(levels, quantity, side, limit);
   const mid = market.asks[0][0].plus(market.bids[0][0]).div(2);
   return {
