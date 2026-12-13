@@ -7,11 +7,18 @@ const hour = 3_600_000;
 export async function requestJson(host, path, params = {}, options = {}) {
   const url = new URL(path, host);
   url.search = new URLSearchParams(params).toString();
+  const { mapHttpError, ...init } = options;
   const response = await fetch(url, {
-    ...options, redirect: 'error', signal: AbortSignal.timeout(9000),
+    ...init, redirect: 'error', signal: AbortSignal.timeout(9000),
     headers: { Accept: 'application/json', ...options.headers },
   });
-  if (!response.ok) throw new Error('Upstream HTTP ' + response.status);
+  if (!response.ok) {
+    if (mapHttpError) {
+      const error = mapHttpError(await response.json().catch(() => null), response.status);
+      if (error) throw error;
+    }
+    throw new Error('Upstream HTTP ' + response.status);
+  }
   return response.json();
 }
 

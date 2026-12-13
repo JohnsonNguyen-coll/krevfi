@@ -13,13 +13,28 @@ export function ondoHeaders(connection, method, pathWithQuery, body = '', time =
   return { 'ONDO-KEY-ID': connection.keyId, 'ONDO-TIMESTAMP': String(time), 'ONDO-SIGN': signature };
 }
 
+// Only expose fixed messages. The upstream body may contain private request details.
+function ondoFailure(reply, status) {
+  if (status && ![400, 401, 403].includes(status)) return;
+  switch (reply?.error_code) {
+    case 'api_key_not_found': return new ConnectionError('Check the Ondo key ID or replace a revoked key.', 'ondo_key');
+    case 'signature_mismatch': return new ConnectionError('Use the complete secret from the same Ondo API key.', 'ondo_signature');
+    case 'timestamp_too_far': return new ConnectionError('Ondo rejected the server timestamp. Retry shortly.', 'ondo_clock', 503);
+    case 'key_doesnt_have_scope': return new ConnectionError('Check the Ondo API key permissions.', 'ondo_scope', 403);
+    case 'ip_not_permitted': return new ConnectionError('Ondo does not allow this server IP for the key.', 'ondo_ip', 403);
+  }
+}
+
 async function request(path, params = {}, connection, payload, method = payload ? 'POST' : 'GET') {
   const query = new URLSearchParams(params).toString();
   const body = payload ? JSON.stringify(payload) : undefined;
   const headers = connection ? ondoHeaders(connection, method, query ? path + '?' + query : path, body) : {};
   if (body) headers['Content-Type'] = 'application/json';
-  const envelope = await requestJson(host, path, params, { method, headers, body });
-  if (envelope.success !== true) throw new Error('Ondo did not accept the request.');
+  const envelope = await requestJson(host, path, params, {
+    method, headers, body, mapHttpError: connection ? ondoFailure : undefined,
+  });
+  if (envelope?.success !== true)
+    throw ondoFailure(envelope) ?? new ConnectionError('Ondo did not accept the request.', 'ondo_request');
   return envelope.result;
 }
 
@@ -32,8 +47,11 @@ export function ondoAdapter() {
     const [account, keys] = await Promise.all([
       request('/v1/account', {}, connection), request('/v1/api_keys', {}, connection),
     ]);
-    const entry = keys?.find(key => key.keyId === connection.keyId);
-    if (!entry?.scopes?.includes('trade') || entry.scopes.includes('transfer')) {
+    if (!Array.isArray(keys) || !account)
+      throw new ConnectionError('Ondo returned incomplete account details.', 'ondo_response', 502);
+    const entry = keys.find(key => key.keyId === connection.keyId);
+    if (!entry) throw new ConnectionError('Ondo did not list this key for the account.', 'ondo_key');
+    if (!Array.isArray(entry.scopes) || !entry.scopes.includes('trade') || entry.scopes.includes('transfer')) {
       throw new ConnectionError('Create an Ondo API key with Trade permission and leave Transfer disabled.');
     }
     if (account.accountState !== 'open' || account.disabledFunctionality?.disablePerps || !account.accountID) {

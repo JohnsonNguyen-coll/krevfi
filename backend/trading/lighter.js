@@ -12,7 +12,8 @@ const signerScript = fileURLToPath(new URL('./lighterSigner.py', import.meta.url
 function invokeSigner(python, input) {
   return new Promise((resolveSigner, reject) => {
     const child = spawn(python, [signerScript], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
-    const timer = setTimeout(() => child.kill(), 8_000);
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill(); }, 8_000);
     let output = '';
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', chunk => {
@@ -20,12 +21,16 @@ function invokeSigner(python, input) {
       if (output.length > 20_000) child.kill();
     });
     child.stdin.on('error', () => {});
-    child.on('error', () => reject(new ConnectionError('The Lighter signer runtime is unavailable.')));
+    child.on('error', () => reject(new ConnectionError('The Lighter signer runtime is unavailable.', 'lighter_runtime', 503)));
     child.on('close', code => {
       clearTimeout(timer);
+      if (timedOut) return reject(new ConnectionError('Lighter signer timed out. Retry shortly.', 'lighter_timeout', 504));
       try {
         const data = JSON.parse(output);
-        if (code === 0 && typeof data.token === 'string') return resolveSigner(data);
+        if (data.error === 'runtime') return reject(new ConnectionError('Lighter SDK unavailable on this server.', 'lighter_runtime', 503));
+        if (data.error === 'check') return reject(new ConnectionError(
+          'Lighter could not confirm this key. Check account index, API key index and network.', 'lighter_check'));
+        if (code === 0 && typeof data.token === 'string' && data.token) return resolveSigner(data);
       } catch {}
       reject(new ConnectionError('Lighter could not verify or sign with this API key.'));
     });
@@ -39,21 +44,32 @@ function minorUnits(value, places, maximum) {
   return scaled.toNumber();
 }
 
-export function lighterAdapter(network, env, root) {
+function lighterFailure(reply) {
+  if (reply?.code === 21100)
+    return new ConnectionError('Lighter account index not found on this network.', 'lighter_account');
+  if (reply?.code === 71001)
+    return new ConnectionError('Renew the expired Lighter trading key.', 'lighter_expired');
+}
+
+export function lighterAdapter(network, env, root, runSigner = invokeSigner) {
   const host = network === 'testnet' ? 'https://api.testnet.lighter.xyz' : 'https://mainnet.zklighter.elliot.ai';
   const virtualPython = resolve(root, process.platform === 'win32' ? 'work/lighter-python/Scripts/python.exe' : 'work/lighter-python/bin/python');
   const python = env.KREVFI_LIGHTER_PYTHON?.trim() || (existsSync(virtualPython) ? virtualPython : 'python');
   const get = (action, params, authorization) =>
-    requestJson(host, '/api/v1/' + action, params, authorization ? { headers: { Authorization: authorization } } : {});
-  const signer = (connection, action, order) => invokeSigner(python, {
+    requestJson(host, '/api/v1/' + action, params, {
+      headers: authorization ? { Authorization: authorization } : {}, mapHttpError: lighterFailure,
+    });
+  const signer = (connection, action, order) => runSigner(python, {
     host, action, order, accountIndex: Number(connection.accountIndex), keyIndex: Number(connection.keyIndex),
     apiPrivateKey: connection.apiPrivateKey.replace(/^0x/i, ''),
   });
 
   async function readAccount(index) {
     const payload = await get('account', { by: 'index', value: index });
-    const account = payload.accounts?.find(row => row.index === index);
-    if (payload.code !== 200 || !account || !Array.isArray(account.positions)) throw new Error('Lighter account is unavailable.');
+    const error = lighterFailure(payload);
+    if (error) throw error;
+    const account = payload.accounts?.find(row => (row.index ?? row.account_index) === index);
+    if (payload.code !== 200 || !account || !Array.isArray(account.positions)) throw new ConnectionError('Lighter account is unavailable.', 'lighter_response', 502);
     return account;
   }
 
@@ -65,7 +81,9 @@ export function lighterAdapter(network, env, root) {
         || !/^(?:0x)?(?:[0-9a-f]{64}|[0-9a-f]{80})$/i.test(connection.apiPrivateKey)) {
       throw new ConnectionError('Enter the Lighter account index and a separate trading API key.');
     }
-    await Promise.all([signer(connection, 'validate'), readAccount(index)]);
+    const [account, signing] = await Promise.allSettled([readAccount(index), signer(connection, 'validate')]);
+    if (account.status === 'rejected') throw account.reason;
+    if (signing.status === 'rejected') throw signing.reason;
     return String(index);
   }
 

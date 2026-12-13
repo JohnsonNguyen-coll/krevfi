@@ -2,7 +2,11 @@ import asyncio
 import json
 import sys
 
-import lighter
+try:
+    import lighter
+except (ImportError, OSError):
+    print('{"error":"runtime"}')
+    sys.exit(1)
 
 
 async def main():
@@ -13,7 +17,7 @@ async def main():
     )
     try:
         if data["action"] == "validate" and client.check_client():
-            return {"error": True}
+            return {"error": "check"}
         token, error = client.create_auth_token_with_expiry(60, api_key_index=key_index)
         if error:
             return {"error": True}
