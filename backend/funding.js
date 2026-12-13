@@ -1,3 +1,4 @@
+import { supportsDecibelHistory } from './fundingDecibelHistory.js';
 import { createRadarCache } from './radarCache.js';
 import { day, fundingAssets, fundingVenues } from '../frontend/src/markets.js';
 
@@ -141,8 +142,10 @@ export async function fundingResponse(request, response, next, getLiveRate, read
   }
   const [series, decibel] = await Promise.all([
     cache.get(`history:${asset}:${start}:${end}`, 30_000, () => historicalSeries(market, start, end), stable),
-    !readDecibel ? getSeries('decibel', market, start, end) : cache.get(`decibel:${asset}:${start}:${end}`, 30_000, () => getSeries('decibel', market, start, end, readDecibel),
-      row => stable([row])),
+    !readDecibel || !supportsDecibelHistory(asset)
+      ? getSeries('decibel', market, start, end, readDecibel)
+      : cache.get(`decibel:${asset}:${start}:${end}`, 30_000, () => getSeries('decibel', market, start, end, readDecibel),
+          row => stable([row])),
   ]);
   return send(200, { start, end, asset, series: [...series, decibel], decibelPending: Boolean(decibel.pending) });
 }

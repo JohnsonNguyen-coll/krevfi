@@ -86,3 +86,55 @@ test('local mode needs no Redis URL and evicts the least recently used entry', a
   assert.equal(await read(1), 130);
   cache.close();
 });
+
+test('cache budgets count both reads and writes across keys without blocking source loads', async () => {
+  const { client } = fixture();
+  let commands = 0, now = 0;
+  client.getBuffer = async () => { commands++; };
+  client.set = async () => { commands++; };
+  const cache = createRadarCache('', client, () => now);
+  const read = id => cache.get(id, 30000, () => id, Boolean);
+  await Promise.all(Array.from({ length: 16 }, (_, i) => read(i + 1)));
+  assert.equal(commands, 32);
+  assert.equal(await read(17), 17);
+  assert.equal(commands, 32);
+  now += 60000;
+  for (let i = 18; i <= 30; i++) assert.equal(await read(i), i);
+  assert.equal(commands, 40);
+  assert.equal(await read(30), 30);
+  assert.equal(commands, 40);
+});
+
+test('Upstash quota errors on GET or SET pause Redis for an hour and preserve results', async t => {
+  t.mock.method(console, 'warn', () => {});
+  for (const method of ['getBuffer', 'set']) {
+    const { client } = fixture();
+    let now = 0, attempts = 0;
+    client[method] = async () => { attempts++; throw Error('ERR max requests limit exceeded'); };
+    const cache = createRadarCache('', client, () => now);
+    const read = id => cache.get(id, 30000, () => id, Boolean);
+    assert.equal(await read('a'), 'a');
+    now += 3599999;
+    client.emit('ready');
+    assert.equal(await read('b'), 'b');
+    assert.equal(attempts, 1);
+    now++;
+    assert.equal(await read('c'), 'c');
+    assert.equal(attempts, 2);
+  }
+});
+
+test('large compressed values stay local and concurrent identical reads use one GET and SET', async () => {
+  const { randomBytes } = await import('node:crypto');
+  const { client, records } = fixture();
+  let gets = 0, loads = 0;
+  client.getBuffer = async () => { gets++; };
+  const cache = createRadarCache('', client);
+  const value = randomBytes(20000).toString('hex');
+  const read = (key, data) => cache.get(key, 30000, () => { loads++; return data; }, Boolean);
+  await Promise.all(Array.from({ length: 100 }, () => read('same', 'small')));
+  assert.deepEqual([gets, loads, records.size], [1, 1, 1]);
+  assert.equal(await read('large', value), value);
+  assert.equal(await read('large', 'replacement'), value);
+  assert.deepEqual([gets, loads, records.size], [2, 2, 1]);
+});

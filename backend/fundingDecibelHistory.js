@@ -7,6 +7,7 @@ const hour = 3_600_000;
 const grace = 120_000;
 const partsPerMillion = 1_000_000;
 const markets = new Map(['BTC', 'ETH', 'SOL'].map(id => [id, '0x' + decibelMarketAddress(id)]));
+export const supportsDecibelHistory = id => markets.has(id);
 const scaleInteger = /^-?\d+$/;
 
 export function decodeDecibelSnapshot(data, time) {

@@ -4,6 +4,9 @@ import { promisify } from 'node:util';
 
 const pack = promisify(gzip);
 const unpack = promisify(gunzip);
+// One continuous process at 8/min uses at most 357,152 GET/SETs over 31 days.
+const burst = 32;
+const maxSharedBytes = 16 * 1024;
 const maxBytes = 2 * 1024 * 1024;
 
 function connect(url) {
@@ -21,20 +24,38 @@ function connect(url) {
   return redis;
 }
 
-export function createRadarCache(url, client, clock = Date.now) {
+export function configuredRadarCache(config) {
+  return createRadarCache(config.KREVFI_REDIS_URL, undefined, Date.now, config.KREVFI_REDIS_COMMANDS_PER_MINUTE);
+}
+
+export function createRadarCache(url, client, clock = Date.now, perMinute = 8) {
   const local = new Map();
   const pending = new Map();
   let bytes = 0;
   let retryAt = 0;
-  function backoff() {
+  const rate = Number(perMinute);
+  const refill = (Number.isFinite(rate) && rate > 0 ? Math.min(rate, 8) : 8) / 60_000;
+  let tokens = burst;
+  let last = clock();
+  function takeCommand() {
+    const now = clock();
+    if (client?.status !== 'ready' || now < retryAt) return false;
+    tokens = Math.min(burst, tokens + Math.max(0, now - last) * refill);
+    last = Math.max(last, now);
+    if (tokens < 1) return false;
+    tokens--;
+    return true;
+  }
+
+  function backoff(error) {
     if (clock() >= retryAt) console.warn('Radar Redis unavailable. Using local cache.');
-    retryAt = clock() + 30_000;
+    const quota = /max requests limit exceeded/i.test(error?.message ?? '');
+    retryAt = Math.max(retryAt, clock() + (quota ? 3_600_000 : 30_000));
   }
   try { client ??= connect(url?.trim()); }
   catch { backoff(); }
   client?.on('error', backoff);
-  client?.on('ready', () => { retryAt = 0; });
-  const ready = () => client?.status === 'ready' && clock() >= retryAt;
+
 
   function forget(key) {
     bytes -= local.get(key).data.length;
@@ -53,7 +74,7 @@ export function createRadarCache(url, client, clock = Date.now) {
     const cached = local.get(key);
     if (cached && cached.expires <= clock()) forget(key);
     const hit = local.get(key);
-    if (hit || ready()) {
+    if (hit || takeCommand()) {
       try {
         const data = hit?.data ?? await client.getBuffer(key);
         if (data && data.length <= maxBytes) {
@@ -63,7 +84,7 @@ export function createRadarCache(url, client, clock = Date.now) {
             return value;
           }
         }
-      } catch { backoff(); }
+      } catch (error) { backoff(error); }
     }
 
     const value = await load();
@@ -74,7 +95,7 @@ export function createRadarCache(url, client, clock = Date.now) {
     try {
       const data = await pack(JSON.stringify({ expires, value }), { level: 1 });
       remember(key, data, expires);
-      if (shared && ready() && data.length <= maxBytes) {
+      if (shared && data.length <= maxSharedBytes && takeCommand()) {
         void client.set(key, data, 'PX', lifetime).catch(backoff);
       }
     } catch { /* A cache failure must never discard a successful upstream result. */ }
@@ -83,7 +104,7 @@ export function createRadarCache(url, client, clock = Date.now) {
 
   return {
     get(id, ttl, load, share) {
-      const key = 'krevfi:radar:v1:' + id;
+      const key = 'krevfi:radar:v2:' + id;
       if (!pending.has(key)) {
         pending.set(key, resolve(key, ttl, load, share).finally(() => pending.delete(key)));
       }

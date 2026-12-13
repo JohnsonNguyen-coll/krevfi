@@ -40,6 +40,14 @@ is cached separately so backfills can progress. Each process retains at most 128
 and 2 MiB of compressed payloads for these routes, plus temporary working memory.
 Concurrent identical reads share one request per process. Redis failures fall back to
 local reads and upstream sources. Watch command count and bandwidth in Upstash.
+Only compressed values up to 16 KiB are written to Redis. A local token bucket
+limits cache GET and SET commands to 8/minute on average with an initial burst of 32.
+At most 357,152 such commands fit into 31 days per continuously running process.
+Set `KREVFI_REDIS_COMMANDS_PER_MINUTE` to 8 divided by the number of backend
+processes sharing the database (e.g. 4 for two). Each restart refills the burst.
+Connection commands, other clients and retries also count toward provider limits.
+When budget runs out, cache misses go directly to sources. A monthly request
+limit error suppresses Redis reads and writes for an hour before another attempt.
 Live feeds, execution books, account data and trading coordination never use this cache.
 
 ## Automatic funding arbitrage

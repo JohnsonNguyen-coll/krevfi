@@ -1,4 +1,4 @@
-import { createRadarCache } from './backend/radarCache.js';
+import { configuredRadarCache } from './backend/radarCache.js';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import { createDecibelHistory } from './backend/fundingDecibelHistory.js';
@@ -14,7 +14,7 @@ export default defineConfig(({ mode, isPreview }) => {
   function register(server) {
     const getLiveRate = registerFundingStream(server.httpServer);
     const pool = config.KREVFI_DATABASE_URL?.trim() ? tradingPool(config) : undefined;
-    const radar = createRadarCache(config.KREVFI_REDIS_URL);
+    const radar = configuredRadarCache(config);
     const readDecibel = createDecibelHistory(pool, config.DECIBEL_NODE_API_KEY?.trim());
     server.httpServer?.once('close', async () => {
       radar.close();

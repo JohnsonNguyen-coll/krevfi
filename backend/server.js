@@ -1,4 +1,4 @@
-import { createRadarCache } from './radarCache.js';
+import { configuredRadarCache } from './radarCache.js';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -20,7 +20,7 @@ export function createProductionServer(config, pool, directory = resolve(root, '
         ? 'public, max-age=31536000, immutable' : 'no-cache');
     },
   });
-  const radar = createRadarCache(config.KREVFI_REDIS_URL);
+  const radar = configuredRadarCache(config);
   const readDecibel = createDecibelHistory(pool, config.DECIBEL_NODE_API_KEY?.trim());
   const trading = createTradingApi(config, root, { production: true, pool });
   const server = createServer(async (request, response) => {
