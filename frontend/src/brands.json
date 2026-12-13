@@ -1,4 +1,16 @@
 {
+  "US500": {
+    "file": "/brands/US500.svg",
+    "source": "Krevfi"
+  },
+  "US100": {
+    "file": "/brands/US100.svg",
+    "source": "Krevfi"
+  },
+  "WTI": {
+    "file": "/brands/WTI.svg",
+    "source": "Krevfi"
+  },
   "AAPL": {
     "file": "/brands/AAPL.png",
     "source": "https://images.financialmodelingprep.com/symbol/AAPL.png"
@@ -206,6 +218,10 @@
   "GME": {
     "file": "/brands/GME.png",
     "source": "https://images.financialmodelingprep.com/symbol/GME.png"
+  },
+  "GOLD": {
+    "file": "/brands/GOLD.svg",
+    "source": "Krevfi"
   },
   "GOOGL": {
     "file": "/brands/GOOGL.png",
@@ -466,6 +482,10 @@
   "SNOW": {
     "file": "/brands/SNOW.png",
     "source": "https://images.financialmodelingprep.com/symbol/SNOW.png"
+  },
+  "SILVER": {
+    "file": "/brands/SILVER.svg",
+    "source": "Krevfi"
   },
   "SOL": {
     "file": "/brands/SOL.png",
