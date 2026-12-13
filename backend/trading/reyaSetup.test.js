@@ -18,7 +18,7 @@ test('Reya treats only the documented no-accounts response as an empty wallet', 
   await assert.rejects(read({ error: 'NO_ACCOUNTS_FOUND_ERROR' }, 503), ReyaAccountsUnavailable);
 });
 
-function fixture() {
+function fixture(relayError) {
   const store = tradingStore(':memory:', randomBytes(32), 'mainnet');
   const wallet = privateKeyToAccount(generatePrivateKey());
   let authorized = false;
@@ -28,6 +28,7 @@ function fixture() {
     permission: async address => authorized && address === wallet.address.toLowerCase(),
     relay: async (setup, signature) => {
       relayed.push({ address: setup.address, signature });
+      if (relayError) throw relayError;
       return { txSubmitted: true };
     },
   };
@@ -77,4 +78,22 @@ test('Reya submits one approval, waits for permission, and then saves the signer
   assert.equal(connection.account, wallet.address.toLowerCase() + ':42');
   assert.equal(privateKeyToAccount(connection.agentKey).address, draft.address);
   assert.equal(store.getReyaSetup(owner), undefined);
+});
+
+test('Reya distinguishes a declined relay from an uncertain submission', async () => {
+  for (const status of [403, 503]) {
+    const { setup, wallet, store, relayed } = fixture(new Error('Upstream HTTP ' + status));
+    const input = { ownerWallet: wallet.address, accountId: '42' };
+    const draft = await setup.prepare(owner, input);
+    const signature = await wallet.signTypedData(reyaPermissionTypedData(wallet.address, draft.address, draft.deadline));
+    if (status === 403) {
+      await assert.rejects(setup.authorize(owner, signature), /rejected/);
+      assert.equal((await setup.prepare(owner, input)).state, 'sign');
+    } else {
+      assert.equal((await setup.authorize(owner, signature)).state, 'pending');
+      assert.equal((await setup.prepare(owner, input)).state, 'pending');
+    }
+    assert.equal(relayed.length, 1);
+    assert.equal(store.getConnection(owner, 'reya'), undefined);
+  }
 });

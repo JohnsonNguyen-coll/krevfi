@@ -1,3 +1,4 @@
+import { ConnectionError } from './connectionErrors.js';
 import { createPublicClient, http, isAddress, parseAbi, parseSignature, recoverTypedDataAddress } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { requestJson } from '../fundingSources.js';
@@ -42,7 +43,11 @@ export async function readReyaPerpAccounts(wallet, request = fetch) {
 }
 
 export async function readReyaTradingPermission(wallet, target) {
-  return gateway.readContract({ address: reyaOrdersGateway, abi: permissionAbi, functionName: 'hasPermission', args: [wallet, target] });
+  try {
+    return await gateway.readContract({ address: reyaOrdersGateway, abi: permissionAbi, functionName: 'hasPermission', args: [wallet, target] });
+  } catch {
+    throw new ConnectionError('Reya permission lookup is unavailable. Retry verification shortly.', 'reya_permission_rpc', 503);
+  }
 }
 
 async function relayPermission(setup, signature) {
@@ -125,7 +130,14 @@ export function createReyaSetup(store, { accounts = readReyaPerpAccounts, permis
     setup.submittedAt = now();
     setup.expires = now() + submittedLifetime;
     await store.putReyaSetup(owner, setup);
-    const receipt = await relay(setup, signature).catch(() => null);
+    let receipt;
+    try {
+      receipt = await relay(setup, signature);
+    } catch (error) {
+      // Only a definite rejection allows another signature. An uncertain submission stays pending.
+      if (!/^Upstream HTTP (400|401|403|404|422)$/.test(error.message)) return { state: 'pending' };
+      receipt = { txSubmitted: false };
+    }
     if (receipt?.txSubmitted === false && !receipt.txHash) {
       if (await permission(setup.wallet, setup.address)) return finish(owner);
       delete setup.submittedAt;
