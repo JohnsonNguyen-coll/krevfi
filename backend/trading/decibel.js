@@ -1,3 +1,4 @@
+import { ConnectionError } from './connectionErrors.js';
 import { Account, Aptos, AptosConfig, Ed25519PrivateKey, Network } from '@aptos-labs/ts-sdk';
 import { requestJson } from '../fundingSources.js';
 import { dec, onStep, positiveLevels } from './book.js';
@@ -8,7 +9,7 @@ const addressKey = value => typeof value === 'string' && addressPattern.test(val
   ? '0x' + value.slice(2).toLowerCase().padStart(64, '0') : null;
 
 function apiWallet(key) {
-  if (!/^(?:ed25519-priv-)?(?:0x)?[0-9a-f]{64}$/i.test(key)) throw new Error('Enter a Decibel API wallet key.');
+  if (!/^(?:ed25519-priv-)?(?:0x)?[0-9a-f]{64}$/i.test(key)) throw new ConnectionError('Enter a Decibel API wallet key.');
   return Account.fromPrivateKey({ privateKey: new Ed25519PrivateKey(key, false) });
 }
 
@@ -31,20 +32,44 @@ export function decibelAdapter(token) {
     headers: { Authorization: 'Bearer ' + token },
   });
 
+  async function subaccounts(owner) {
+    const address = addressKey(owner?.trim?.());
+    if (!address) throw new ConnectionError('Enter the Aptos owner wallet address.', 'decibel_owner');
+    const rows = await read('subaccounts', { owner: address });
+    if (!Array.isArray(rows)) throw new ConnectionError('Decibel account lookup is unavailable.', 'decibel_response', 502);
+    return rows.filter(row => addressKey(row.primary_account_address) === address && row.is_active !== false
+      && addressKey(row.subaccount_address)).map(row => ({
+      address: addressKey(row.subaccount_address), primary: row.is_primary === true,
+    }));
+  }
+
   async function validate(connection) {
     const account = addressKey(connection.subaccount);
-    if (!account) throw new Error('Enter the Decibel trading subaccount address.');
+    if (!account) throw new ConnectionError('Enter the Decibel trading subaccount address.');
     const signer = addressKey(apiWallet(connection.apiWalletKey).accountAddress.toString());
+    if (signer === account) throw new ConnectionError(
+      'This is the API wallet address. Enter the trading subaccount address from Decibel instead.', 'decibel_signer_address');
     const [delegations, overview] = await Promise.all([
       read('delegations', { subaccount: account }),
-      read('account_overviews', { account }),
+      read('account_overviews', { account }).catch(error => {
+        if (error.message === 'Upstream HTTP 404') throw new ConnectionError(
+          'Decibel could not find this trading subaccount on mainnet. Check the subaccount address in Decibel, not the API wallet or owner address.',
+          'decibel_subaccount_missing');
+        throw error;
+      }),
     ]);
+    if (!Array.isArray(delegations)) throw new ConnectionError('Decibel returned an invalid permissions response.', 'decibel_response', 502);
+    const matching = delegations.filter(grant => addressKey(grant.delegated_account) === signer);
+    if (!matching.length) throw new ConnectionError(
+      'No active delegation for this API wallet on the selected subaccount. Check the wallet in Decibel API settings.', 'decibel_no_delegation');
+    const trading = matching.filter(grant => grant.permission_type === 'TradePerpsAllMarkets');
+    if (!trading.length) throw new ConnectionError(
+      'This API wallet needs permission to trade perps on all markets for this subaccount.', 'decibel_permission');
     const now = Math.floor(Date.now() / 1000);
-    if (!Array.isArray(delegations) || !delegations.some(grant => addressKey(grant.delegated_account) === signer
-        && grant.permission_type === 'TradePerpsAllMarkets' && (grant.expiration_time_s == null || Number(grant.expiration_time_s) > now))) {
-      throw new Error('Authorize this API wallet to trade perps on your Decibel subaccount.');
-    }
-    if (overview.cross_available_to_trade == null || overview.valuation_unavailable) throw new Error('Decibel account overview is unavailable.');
+    if (!trading.some(grant => grant.expiration_time_s == null || Number(grant.expiration_time_s) > now))
+      throw new ConnectionError('The Decibel trading delegation has expired. Renew it in Decibel API settings.', 'decibel_expired');
+    if (overview?.cross_available_to_trade == null || overview.valuation_unavailable)
+      throw new ConnectionError('Decibel account valuation is temporarily unavailable.', 'decibel_valuation', 503);
     return account;
   }
 
@@ -136,5 +161,5 @@ export function decibelAdapter(token) {
     if (row.status.toUpperCase() === 'CANCELLED') return dec(q.quantity).minus(row.size_delta).toFixed();
   }
 
-  return { validate, market, accountState, submit, makerState: accountState, postQuote, cancelQuote, settledQuote };
+  return { subaccounts, validate, market, accountState, submit, makerState: accountState, postQuote, cancelQuote, settledQuote };
 }

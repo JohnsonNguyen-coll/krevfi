@@ -1,3 +1,4 @@
+import { ConnectionError } from './connectionErrors.js';
 import { createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import bs58 from 'bs58';
 import { requestJson } from '../fundingSources.js';
@@ -8,7 +9,7 @@ const pkcs8Prefix = Buffer.from('302e020100300506032b657004220420', 'hex');
 const accountShape = /^(?:[1-9A-HJ-NP-Za-km-z]{32,50}|bullet1[a-z0-9]{30,70})$/;
 
 function delegateKey(value) {
-  if (!/^(?:0x)?[0-9a-f]{64}$/i.test(value)) throw new Error('Enter the 32-byte Bullet delegate seed in hex.');
+  if (!/^(?:0x)?[0-9a-f]{64}$/i.test(value)) throw new ConnectionError('Enter the 32-byte Bullet delegate seed in hex.');
   return createPrivateKey({ key: Buffer.concat([pkcs8Prefix, Buffer.from(value.replace(/^0x/i, ''), 'hex')]), format: 'der', type: 'pkcs8' });
 }
 
@@ -64,7 +65,7 @@ export function bulletAdapter() {
   const read = (path, params) => requestJson(host, path, params);
 
   async function validate(connection) {
-    if (!accountShape.test(connection.ownerAddress)) throw new Error('Enter your Bullet main account address.');
+    if (!accountShape.test(connection.ownerAddress)) throw new ConnectionError('Enter your Bullet main account address.');
     const delegate = bs58.encode(publicKey(delegateKey(connection.delegateSeed)));
     const [registration, account] = await Promise.all([
       read('/api/v1/delegateOf', { address: delegate }),
@@ -74,9 +75,9 @@ export function bulletAdapter() {
     const now = expires >= 1e12 ? Date.now() : Math.floor(Date.now() / 1000);
     if (registration.parent !== connection.ownerAddress || delegate === registration.parent
         || (registration.expiresAt != null && (!Number.isFinite(expires) || expires <= now))) {
-      throw new Error('Register the delegate key for this Bullet account first.');
+      throw new ConnectionError('Register the delegate key for this Bullet account first.');
     }
-    if (account.availableBalance == null) throw new Error('Bullet account state is unavailable.');
+    if (account.availableBalance == null) throw new ConnectionError('Bullet account state is unavailable.');
     return registration.parent;
   }
 

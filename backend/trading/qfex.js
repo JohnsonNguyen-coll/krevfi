@@ -1,3 +1,4 @@
+import { ConnectionError } from './connectionErrors.js';
 import { qfexProductCategory, referenceAssetTicker } from '../referenceMarkets.js';
 import { createHmac, randomBytes } from 'node:crypto';
 import WebSocket from 'ws';
@@ -53,7 +54,7 @@ export function qfexAdapter(network) {
   async function validate({ publicKey, secret }) {
     if (!/^qfex_pub_[A-Za-z0-9_-]{8,150}$/.test(publicKey) ||
       typeof secret !== 'string' || secret.length < 8 || secret.length > 300) {
-      throw new Error('Enter a QFEX API public key and secret.');
+      throw new ConnectionError('Enter a QFEX API public key and secret.');
     }
     const [positions, account] = await Promise.all([
       authenticatedGet({ publicKey, secret }, '/user/positions'),
@@ -64,7 +65,7 @@ export function qfexAdapter(network) {
         if (typeof account === 'string' && account) done(account);
       }),
     ]);
-    if ((positions.data ?? positions).balance?.available_balance == null) throw new Error('QFEX balance is unavailable.');
+    if ((positions.data ?? positions).balance?.available_balance == null) throw new ConnectionError('QFEX balance is unavailable.');
     return account;
   }
 

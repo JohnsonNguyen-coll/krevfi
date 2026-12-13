@@ -1,3 +1,4 @@
+import { ConnectionError } from './connectionErrors.js';
 import { createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { requestJson } from '../fundingSources.js';
@@ -9,7 +10,7 @@ const normalizeKey = value => value?.replace(/^0x/i, '').toLowerCase();
 
 function keyFromSeed(seed) {
   const hex = normalizeKey(seed);
-  if (!/^[a-f0-9]{64}$/.test(hex)) throw new Error('Enter a 32-byte Arcus Ed25519 trading key.');
+  if (!/^[a-f0-9]{64}$/.test(hex)) throw new ConnectionError('Enter a 32-byte Arcus Ed25519 trading key.');
   return createPrivateKey({ key: Buffer.concat([pkcs8Prefix, Buffer.from(hex, 'hex')]), format: 'der', type: 'pkcs8' });
 }
 
@@ -53,14 +54,14 @@ export function arcusAdapter(network, read = requestJson) {
 
   async function validate(connection) {
     const { address, seed, accountIndex } = connection;
-    if (!/^0x[a-f0-9]{40}$/i.test(address) || !/^[0-9]$/.test(accountIndex)) throw new Error('Enter an Arcus wallet and subaccount index (0–9).');
+    if (!/^0x[a-f0-9]{40}$/i.test(address) || !/^[0-9]$/.test(accountIndex)) throw new ConnectionError('Enter an Arcus wallet and subaccount index (0–9).');
     const key = createPublicKey(keyFromSeed(seed)).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
     const [reply] = await Promise.all([get('apiKeys', { address }), get('account', accountParams(connection))]);
     const entry = reply.apiKeys?.find(row => normalizeKey(row.apiKey) === key);
     if (!entry || entry.status !== 'ACTIVE' || entry.permissions?.includes('withdraw') ||
       (!Number.isFinite(Number(entry.validUntil)) || Number(entry.validUntil) !== 0 && Number(entry.validUntil) <= Date.now()) ||
       (!entry.allSubaccounts && Number(entry.accountIndex) !== Number(accountIndex))) {
-      throw new Error('Arcus requires an active trading-only API key for this subaccount.');
+      throw new ConnectionError('Arcus requires an active trading-only API key for this subaccount.');
     }
     return address.toLowerCase() + ':' + accountIndex;
   }

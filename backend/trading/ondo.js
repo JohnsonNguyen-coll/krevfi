@@ -1,3 +1,4 @@
+import { ConnectionError } from './connectionErrors.js';
 import { referenceAssetTicker } from '../referenceMarkets.js';
 import { createHmac } from 'node:crypto';
 import { requestJson } from '../fundingSources.js';
@@ -26,17 +27,17 @@ export function ondoAdapter() {
   async function validate(connection) {
     if (!/^ondoKeyId_[A-Za-z0-9_-]{6,160}$/.test(connection.keyId)
         || !/^ondoApiSecret_[A-Za-z0-9_./+=-]{8,250}$/.test(connection.apiSecret)) {
-      throw new Error('Enter the complete Ondo API Key ID and API Secret.');
+      throw new ConnectionError('Enter the complete Ondo API Key ID and API Secret.');
     }
     const [account, keys] = await Promise.all([
       request('/v1/account', {}, connection), request('/v1/api_keys', {}, connection),
     ]);
     const entry = keys?.find(key => key.keyId === connection.keyId);
     if (!entry?.scopes?.includes('trade') || entry.scopes.includes('transfer')) {
-      throw new Error('Create an Ondo API key with Trade permission and leave Transfer disabled.');
+      throw new ConnectionError('Create an Ondo API key with Trade permission and leave Transfer disabled.');
     }
     if (account.accountState !== 'open' || account.disabledFunctionality?.disablePerps || !account.accountID) {
-      throw new Error('Ondo perps trading is unavailable for this account.');
+      throw new ConnectionError('Ondo perps trading is unavailable for this account.');
     }
     return account.accountID;
   }

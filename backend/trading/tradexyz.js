@@ -1,3 +1,4 @@
+import { ConnectionError } from './connectionErrors.js';
 import { referenceAssetTicker } from '../referenceMarkets.js';
 import { ExchangeClient, HttpTransport } from '@nktkas/hyperliquid';
 import { formatPrice } from '@nktkas/hyperliquid/utils';
@@ -16,13 +17,13 @@ export function tradeXyzAdapter(network) {
 
   async function validate({ account, agentKey }) {
     if (!/^0x[a-fA-F0-9]{40}$/.test(account) || !/^0x[a-fA-F0-9]{64}$/.test(agentKey)) {
-      throw new Error('Enter a Hyperliquid account address and a separate API wallet key.');
+      throw new ConnectionError('Enter a Hyperliquid account address and a separate API wallet key.');
     }
     const signer = privateKeyToAccount(agentKey);
-    if (signer.address.toLowerCase() === account.toLowerCase()) throw new Error('Use a separate API wallet key.');
+    if (signer.address.toLowerCase() === account.toLowerCase()) throw new ConnectionError('Use a separate API wallet key.');
     const agents = await info('extraAgents', { user: account });
     if (!Array.isArray(agents) || !agents.some(row => row.address?.toLowerCase() === signer.address.toLowerCase() &&
-      Number(row.validUntil) > Date.now())) throw new Error('Authorize a named API wallet in Hyperliquid first.');
+      Number(row.validUntil) > Date.now())) throw new ConnectionError('Authorize a named API wallet in Hyperliquid first.');
     return account.toLowerCase();
   }
 

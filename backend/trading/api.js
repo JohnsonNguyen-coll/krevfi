@@ -1,3 +1,4 @@
+import { ConnectionError, connectionFailure, verifyAndSave } from './connectionErrors.js';
 import { resolve } from 'node:path';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { pairService, tradeAssets } from './pairs.js';
@@ -154,6 +155,12 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
       if (request.method !== 'POST') return send(404, { error: 'Unknown trading endpoint.' });
       if (!String(request.headers['content-type']).startsWith('application/json')) return send(415, { error: 'Use JSON.' });
       const input = await readJson(request);
+      if (path === '/api/trading/decibel-subaccounts') {
+        if (!adapters.decibel) return send(503, { error: 'Decibel is unavailable on this server.' });
+        try {
+          return send(200, { accounts: await adapters.decibel.subaccounts(input.owner) });
+        } catch (error) { throw connectionFailure(error, 'decibel'); }
+      }
       if (path === '/api/trading/reya-accounts') {
         if (!adapters.reya) return send(400, { error: 'Reya trading is available on mainnet.' });
         return send(200, { accounts: await createReyaSetup(storage).list(input.ownerWallet) });
@@ -161,6 +168,9 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
       const handled = await storage.withOwner(owner, store => mutate(store, owner, path, input, send));
       if (!handled) return send(409, { error: 'A trading request is already in progress.' });
     } catch (error) {
+      if (error instanceof ConnectionError && !response.headersSent) {
+        return send(error.status, { error: error.message, code: error.code });
+      }
       if (error instanceof ReyaAccountsUnavailable && !response.headersSent) return send(503, { error: error.message });
       const storageError = error?.code && /^(?:[0-9A-Z]{5}|E[A-Z]+|ERR_.*)$/.test(error.code);
       const message = error instanceof SyntaxError || !(error instanceof Error) || storageError ||
@@ -201,13 +211,7 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
           : venue === 'arcus' ? ['address', 'accountIndex', 'seed']
           : venue === 'qfex' ? ['publicKey', 'secret'] : ['account', 'agentKey'];
         const credentials = Object.fromEntries(fields.map(field => [field, typeof input[field] === 'string' ? input[field].trim() : '']));
-        try {
-          const account = await adapters[venue].validate(credentials);
-          if (inUse && previous?.account !== account) return send(409, { error: 'An active pair uses the current venue account.' });
-          await store.putConnection(owner, venue, account, credentials);
-        } catch {
-          return send(400, { error: 'Could not verify the venue account. Check the permissions, credentials and network.' });
-        }
+        await verifyAndSave(store, owner, venue, adapters[venue], credentials, inUse ? previous?.account ?? null : undefined);
       }
       return send(200, { connections: await store.listConnections(owner) });
     }

@@ -1,3 +1,4 @@
+import './venueConnection.css';
 import { useState } from 'react';
 import { useTrading } from './TradingSession.jsx';
 import { ReyaConnection } from './ReyaConnection.jsx';
@@ -17,7 +18,7 @@ const credentialsByVenue = {
     fields: [['ownerAddress', 'Bullet main account address'], ['delegateSeed', 'Bullet delegate seed (64 hex characters)', 'password']],
   },
   decibel: {
-    help: 'Create a separate API wallet on Decibel and authorize it to trade perps on your subaccount. Your API wallet must have APT for transaction fees.',
+    help: 'Use a separate API wallet authorized for perps on this subaccount. Keep APT in the API wallet for gas.',
     fields: [['subaccount', 'Decibel subaccount address'], ['apiWalletKey', 'Decibel API wallet key', 'password']],
   },
   qfex: { help: 'Use a primary-account API key with Execute orders, View orders, View positions and View balance permissions.', fields: [['publicKey', 'API public key'], ['secret', 'API secret', 'password']] },
@@ -27,10 +28,46 @@ const credentialsByVenue = {
   risex: { help: 'Register a separate session signer with RISEx before connecting it here.', fields: [['account', 'RISEx wallet address'], ['agentKey', 'RISEx session key', 'password']] },
 };
 
+function DecibelLookup({ onSelect, disabled }) {
+  const { request } = useTrading();
+  const [owner, setOwner] = useState('');
+  const [accounts, setAccounts] = useState([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function find(event) {
+    event.preventDefault();
+    setBusy(true);
+    setAccounts([]);
+    setError('');
+    try {
+      const data = await request('decibel-subaccounts', { owner: owner.trim() });
+      setAccounts(data.accounts);
+      if (!data.accounts.length) setError('No active subaccounts found. Use the owner wallet shown in Decibel.');
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  }
+  return <details className="decibel-lookup">
+    <summary>Find my subaccount</summary>
+    <form onSubmit={find} autoComplete="off">
+      <label className="form-field"><span>Public Aptos owner address</span>
+        <input required disabled={busy || disabled} placeholder="0x…" value={owner} spellCheck={false}
+          onChange={event => { setOwner(event.target.value); setAccounts([]); setError(''); }} /></label>
+      <button className="button secondary compact" disabled={busy || disabled}>{busy ? 'Checking…' : 'Find subaccounts'}</button>
+      {error && <p className="venue-connection-note negative" role="alert">{error}</p>}
+      {accounts.map(({ address, primary }) => <button type="button" key={address} className="chip"
+        disabled={disabled} onClick={event => {
+          onSelect(address);
+          event.currentTarget.closest('details').open = false;
+        }}>{primary ? 'Use primary' : 'Use subaccount'} · {address}</button>)}
+    </form>
+  </details>;
+}
+
 export function VenueConnection({ venue }) {
   const { config, authenticated, account, request, reload, login, ready } = useTrading();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [subaccount, setSubaccount] = useState('');
   if (!config?.venues) return null;
   const schema = credentialsByVenue[venue];
   if (venue === 'decibel' && !config.venues.includes(venue)) return <div className="venue-credential-preview">
@@ -69,13 +106,18 @@ export function VenueConnection({ venue }) {
     {connected ? <div className="venue-connected"><span className="positive">Connected</span>
       <button className="button secondary compact" disabled={busy} onClick={disconnect}>Disconnect</button></div>
       : <div className="venue-connection-reveal">
+        {venue === 'decibel' && <DecibelLookup disabled={busy} onSelect={address => { setError(''); setSubaccount(address); }} />}
         {venue === 'reya' ? <ReyaConnection /> : <form className="connection-form" autoComplete="off" onSubmit={submit}>
       {schema.fields.map(([name, label, type = 'text', defaultValue]) => <label className="form-field" key={name}>
-        <span>{label}</span><input required type={type} name={name} defaultValue={defaultValue}
+        <span>{label}</span><input required type={type} name={name} disabled={busy}
+          {...(name === 'subaccount' ? { value: subaccount, onChange: event => { setSubaccount(event.target.value); setError(''); },
+            placeholder: 'Trading subaccount, not API wallet' } : { defaultValue })}
           autoCapitalize="none" spellCheck={false} autoComplete={type === 'password' ? 'new-password' : 'off'} />
       </label>)}
       <button className="button compact" disabled={busy}>{busy ? 'Verifying…' : 'Verify & connect'}</button>
-      <p className="venue-connection-note">{schema.help}</p>
+      <p className="venue-connection-note">{schema.help}
+        {venue === 'decibel' && <> <a href="https://app.decibel.trade/api" target="_blank" rel="noreferrer">Decibel API settings</a></>}
+      </p>
     </form>}
       </div>}
     {error && <p className="notice" role="alert">{error}</p>}

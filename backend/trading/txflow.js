@@ -1,3 +1,4 @@
+import { ConnectionError } from './connectionErrors.js';
 import { encode } from '@msgpack/msgpack';
 import { keccak256, hexToSignature, zeroAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -38,11 +39,11 @@ export function txFlowAdapter(network, read = requestJson) {
   }
 
   async function validate({ account, agentKey }) {
-    if (!/^0x[a-f0-9]{40}$/i.test(account) || !/^0x[a-f0-9]{64}$/i.test(agentKey)) throw new Error('Enter a TxFlow account and agent key.');
+    if (!/^0x[a-f0-9]{40}$/i.test(account) || !/^0x[a-f0-9]{64}$/i.test(agentKey)) throw new ConnectionError('Enter a TxFlow account and agent key.');
     const agent = privateKeyToAccount(agentKey).address.toLowerCase();
-    if (agent === account.toLowerCase()) throw new Error('Use a separate TxFlow agent key.');
+    if (agent === account.toLowerCase()) throw new ConnectionError('Use a separate TxFlow agent key.');
     const owner = await info('agentOwner', { agent });
-    if (owner.user?.toLowerCase() !== account.toLowerCase()) throw new Error('Authorize the agent in TxFlow first.');
+    if (owner.user?.toLowerCase() !== account.toLowerCase()) throw new ConnectionError('Authorize the agent in TxFlow first.');
     return account.toLowerCase();
   }
 

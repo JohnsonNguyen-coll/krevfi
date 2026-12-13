@@ -1,3 +1,4 @@
+import { ConnectionError } from './connectionErrors.js';
 import { encodeAbiParameters, keccak256, stringToHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { requestJson } from '../fundingSources.js';
@@ -60,11 +61,11 @@ export function riseAdapter(network, read = requestJson) {
 
   async function validate(connection) {
     const { account, agentKey } = connection;
-    if (!/^0x[a-f0-9]{40}$/i.test(account) || !/^0x[a-f0-9]{64}$/i.test(agentKey)) throw new Error('Enter a RISEx account and registered session key.');
+    if (!/^0x[a-f0-9]{40}$/i.test(account) || !/^0x[a-f0-9]{64}$/i.test(agentKey)) throw new ConnectionError('Enter a RISEx account and registered session key.');
     const signer = privateKeyToAccount(agentKey).address;
-    if (signer.toLowerCase() === account.toLowerCase()) throw new Error('Use a separate RISEx session key.');
+    if (signer.toLowerCase() === account.toLowerCase()) throw new ConnectionError('Use a separate RISEx session key.');
     const key = await call('auth/session-key-status', { account, signer });
-    if (Number(key.status) !== 1) throw new Error('Register the RISEx session key on this network first.');
+    if (Number(key.status) !== 1) throw new ConnectionError('Register the RISEx session key on this network first.');
     return account.toLowerCase();
   }
 

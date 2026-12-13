@@ -1,3 +1,4 @@
+import { ConnectionError } from './connectionErrors.js';
 import { referenceAssetTicker } from '../referenceMarkets.js';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -19,14 +20,14 @@ function invokeSigner(python, input) {
       if (output.length > 20_000) child.kill();
     });
     child.stdin.on('error', () => {});
-    child.on('error', () => reject(new Error('The Lighter signer runtime is unavailable.')));
+    child.on('error', () => reject(new ConnectionError('The Lighter signer runtime is unavailable.')));
     child.on('close', code => {
       clearTimeout(timer);
       try {
         const data = JSON.parse(output);
         if (code === 0 && typeof data.token === 'string') return resolveSigner(data);
       } catch {}
-      reject(new Error('Lighter could not verify or sign with this API key.'));
+      reject(new ConnectionError('Lighter could not verify or sign with this API key.'));
     });
     child.stdin.end(JSON.stringify(input));
   });
@@ -62,7 +63,7 @@ export function lighterAdapter(network, env, root) {
     if (!/^\d+$/.test(connection.accountIndex) || !Number.isSafeInteger(index) || index < 1 || index >= 2 ** 48
         || !/^\d+$/.test(connection.keyIndex) || key < 4 || key > 254
         || !/^(?:0x)?(?:[0-9a-f]{64}|[0-9a-f]{80})$/i.test(connection.apiPrivateKey)) {
-      throw new Error('Enter the Lighter account index and a separate trading API key.');
+      throw new ConnectionError('Enter the Lighter account index and a separate trading API key.');
     }
     await Promise.all([signer(connection, 'validate'), readAccount(index)]);
     return String(index);

@@ -1,0 +1,10 @@
+.decibel-lookup { margin-bottom: 12px; font-size: .86rem; }
+.decibel-lookup summary { cursor: pointer; color: var(--accent-hover); padding-block: 5px; }
+.decibel-lookup form { display: grid; gap: 10px; padding: 10px 0 15px; border-bottom: 1px solid var(--line); }
+.decibel-lookup .chip { text-align: left; overflow-wrap: anywhere; }
+.venue-connection > .notice[role=alert], .decibel-lookup .negative {
+  padding: 0;
+  font-size: .85rem;
+  color: var(--negative);
+  overflow-wrap: anywhere;
+}
