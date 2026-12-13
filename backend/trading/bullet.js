@@ -67,16 +67,26 @@ export function bulletAdapter() {
   async function validate(connection) {
     if (!accountShape.test(connection.ownerAddress)) throw new ConnectionError('Enter your Bullet main account address.');
     const delegate = bs58.encode(publicKey(delegateKey(connection.delegateSeed)));
+    if (delegate === connection.ownerAddress)
+      throw new ConnectionError('Use a separate delegate key, never the main wallet key.', 'bullet_main_key');
     const [registration, account] = await Promise.all([
-      read('/api/v1/delegateOf', { address: delegate }),
-      read('/fapi/v3/account', { address: connection.ownerAddress }),
+      read('/api/v1/delegateOf', { address: delegate }).catch(error => {
+        if (['Upstream HTTP 400', 'Upstream HTTP 404'].includes(error.message))
+          throw new ConnectionError('Bullet does not recognize this delegate. Register it under Delegate Accounts.', 'bullet_delegate');
+        throw error;
+      }),
+      read('/fapi/v3/account', { address: connection.ownerAddress }).catch(error => {
+        if (['Upstream HTTP 400', 'Upstream HTTP 404'].includes(error.message))
+          throw new ConnectionError('Check the main account address in Bullet. Do not enter the delegate address.', 'bullet_account');
+        throw error;
+      }),
     ]);
     const expires = Number(registration.expiresAt);
     const now = expires >= 1e12 ? Date.now() : Math.floor(Date.now() / 1000);
-    if (registration.parent !== connection.ownerAddress || delegate === registration.parent
-        || (registration.expiresAt != null && (!Number.isFinite(expires) || expires <= now))) {
-      throw new ConnectionError('Register the delegate key for this Bullet account first.');
-    }
+    if (registration.parent !== connection.ownerAddress)
+      throw new ConnectionError('This Bullet delegate belongs to another account.', 'bullet_owner');
+    if (registration.expiresAt != null && (!Number.isFinite(expires) || expires <= now))
+      throw new ConnectionError('Renew the expired Bullet delegate.', 'bullet_expired');
     if (account.availableBalance == null) throw new ConnectionError('Bullet account state is unavailable.');
     return registration.parent;
   }

@@ -56,13 +56,26 @@ export function arcusAdapter(network, read = requestJson) {
     const { address, seed, accountIndex } = connection;
     if (!/^0x[a-f0-9]{40}$/i.test(address) || !/^[0-9]$/.test(accountIndex)) throw new ConnectionError('Enter an Arcus wallet and subaccount index (0–9).');
     const key = createPublicKey(keyFromSeed(seed)).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
-    const [reply] = await Promise.all([get('apiKeys', { address }), get('account', accountParams(connection))]);
-    const entry = reply.apiKeys?.find(row => normalizeKey(row.apiKey) === key);
-    if (!entry || entry.status !== 'ACTIVE' || entry.permissions?.includes('withdraw') ||
-      (!Number.isFinite(Number(entry.validUntil)) || Number(entry.validUntil) !== 0 && Number(entry.validUntil) <= Date.now()) ||
-      (!entry.allSubaccounts && Number(entry.accountIndex) !== Number(accountIndex))) {
-      throw new ConnectionError('Arcus requires an active trading-only API key for this subaccount.');
-    }
+    const [reply, account] = await Promise.all([
+      get('apiKeys', { address }),
+      get('account', accountParams(connection)).catch(error => {
+        if (error.message === 'Upstream HTTP 403')
+          throw new ConnectionError('Arcus denied access to this wallet. Check trading access on Arcus.', 'arcus_access', 403);
+        throw error;
+      }),
+    ]);
+    if (!Array.isArray(reply?.apiKeys) || !Array.isArray(account?.positions) || account.freeCollateral == null)
+      throw new ConnectionError('Arcus did not return complete account data.', 'arcus_response', 502);
+    const entries = reply.apiKeys.filter(row => normalizeKey(row.apiKey) === key && normalizeKey(row.address) === normalizeKey(address));
+    if (!entries.length) throw new ConnectionError('Register this trading key for your Arcus wallet.', 'arcus_key');
+    const scoped = entries.filter(row => row.allSubaccounts === true ||
+      (row.accountIndex != null && String(row.accountIndex) === accountIndex));
+    if (!scoped.length) throw new ConnectionError('Choose the subaccount index assigned to this Arcus key.', 'arcus_scope');
+    if (scoped.some(row => row.permissions != null && (!Array.isArray(row.permissions) || row.permissions.length)))
+      throw new ConnectionError('Use an Arcus trading key without withdrawal permission.', 'arcus_permissions');
+    if (!scoped.some(row => row.status === 'ACTIVE' && (row.validUntil === 0 || row.validUntil === '0' ||
+      (Number.isSafeInteger(Number(row.validUntil)) && Number(row.validUntil) > Date.now()))))
+      throw new ConnectionError('Renew or activate the trading key in Arcus.', 'arcus_expiry');
     return address.toLowerCase() + ':' + accountIndex;
   }
 
