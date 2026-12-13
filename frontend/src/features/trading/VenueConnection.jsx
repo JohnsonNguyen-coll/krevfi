@@ -76,6 +76,7 @@ export function VenueConnection({ venue }) {
       </label>)}
       <button className="button compact" disabled={busy}>{busy ? 'Verifying…' : 'Verify & connect'}</button>
       <p className="venue-connection-note">{schema.help}
+        {venue === 'qfex' && <> <a href="https://docs.qfex.com/api-reference/api-keys" target="_blank" rel="noreferrer">How to create QFEX keys</a></>}
       </p>
     </form>}
       </div>}
