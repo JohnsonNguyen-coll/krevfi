@@ -45,7 +45,7 @@ function fixture() {
     cancelMaker: async (_, quotes) => cancellations.push(quotes.map(quote => quote.id)),
     makerStatus: async () => orderStatus,
   };
-  const service = marketMakingService(store, adapter, async () => marketAt(time), true, () => time);
+  const service = marketMakingService(store, { tradexyz: adapter }, async () => marketAt(time), true, () => time);
   return {
     service, placements, cancellations, store,
     advance: async id => service.advance(owner, store.getAutomation(owner, id)),
@@ -93,4 +93,95 @@ test('keeps confirmed resting orders when price and size are unchanged', async (
   assert.equal(unchanged.status, 'quoting');
   assert.equal(t.placements.length, 1);
   assert.equal(t.cancellations.length, 0);
+});
+
+test('ladder divides the side budget and tilts toward reducing inventory as volatility rises', () => {
+  const time = Date.now();
+  const market = { ...marketAt(time), bids: positiveLevels([[99.99, 2]]), asks: positiveLevels([[100.01, 2]]) };
+  const config = { ...input, orderUsd: 48, levels: 3, mid: 98, smart: true, balance: true };
+  const plan = makerQuotes(market, config, dec('0.25'), '0.75', time);
+  assert.ok(Number(plan.distance) > input.distanceBps);
+  assert.equal(plan.legs.length, 6);
+  assert.ok(100 - Number(plan.legs[0].price) > Number(plan.legs[1].price) - 100);
+  for (const side of ['buy', 'sell']) {
+    const legs = plan.legs.filter(q => q.side === side);
+    assert.ok(legs.reduce((total, q) => total + q.price * q.quantity, 0) <= 48);
+    if (side === 'buy') assert.ok(legs.reduce((total, q) => total + Number(q.quantity), 0) <= 0.5);
+  }
+});
+
+function venueFixture(venue) {
+  const store = tradingStore(':memory:', randomBytes(32), 'mainnet');
+  store.putConnection(owner, venue, 'shared', { key: 'pair-credential' });
+  const posted = [], closed = [], cancelled = [];
+  const control = { size: '0', fill: '0', pending: false, mid: 100 };
+  const adapter = {
+    validate: async c => { assert.equal(c.key, 'pair-credential'); return c.account; },
+    makerState: async () => ({ size: control.size, openOrders: false, available: '1000' }),
+    postQuote: async (_, q) => {
+      assert.equal(store.listAutomation(owner)[0].quotes.at(-1).id, q.id);
+      posted.push(q);
+      return q.id;
+    },
+    cancelQuote: async (_, q) => cancelled.push(q.id),
+    settledQuote: async (_, q) => !cancelled.includes(q.id) ? undefined : q.side === 'buy' ? control.fill : control.pending ? undefined : '0',
+    submit: async (_, leg, reduce) => {
+      assert.equal(reduce, true);
+      closed.push(leg);
+      control.size = '0';
+      return { size: leg.quantity, price: leg.limit };
+    },
+  };
+  const service = marketMakingService(store, { [venue]: adapter }, async (_, selected) => {
+    assert.equal(selected, venue);
+    return { ...marketAt(Date.now()), symbol: 'NVDA', bids: positiveLevels([[control.mid - 1, 2]]),
+      asks: positiveLevels([[control.mid + 1, 2]]) };
+  }, true);
+  return { control, posted, closed, cancelled,
+    start: options => service.start(owner, { ...input, asset: 'NVDA', venue, ...options }),
+    stop: id => service.stop(owner, id),
+    advance: id => service.advance(owner, store.getAutomation(owner, id)) };
+}
+
+for (const venue of ['risex', 'arcus', 'lighter', 'ondo', 'bullet', 'txflow', 'decibel', 'reya', 'qfex']) {
+  test(venue + ' routes maker orders through the saved pair connection', async () => {
+    const t = venueFixture(venue);
+    const { id } = await t.start();
+    assert.equal((await t.advance(id)).status, 'quoting');
+    assert.equal(t.posted.length, 2);
+    await t.stop(id);
+    assert.equal((await t.advance(id)).status, 'stopped');
+    assert.deepEqual(t.cancelled, t.posted.map(q => q.id));
+  });
+}
+
+test('loss limit cancels and winds down only the reconciled fill without double counting on retry', async () => {
+  const t = venueFixture('ondo');
+  const { id } = await t.start({ windDown: true, stopUsd: 0.5 });
+  await t.advance(id);
+  Object.assign(t.control, { size: '0.1', fill: '0.1', pending: true, mid: 90 });
+  assert.equal((await t.advance(id)).status, 'checking');
+  assert.equal(t.closed.length, 0);
+  t.control.pending = false;
+  const result = await t.advance(id);
+  assert.equal(result.lossTriggered, true);
+  assert.equal(result.status, 'stopped');
+  assert.equal(result.inventory, '0');
+  assert.equal(result.makerVolume, '9.9');
+  assert.ok(Number(result.fees) > 0);
+  assert.ok(Number(result.pnl) < -0.5);
+  assert.equal(t.closed[0].quantity, '0.1');
+  assert.equal(t.closed[0].side, 'sell');
+  assert.equal(t.posted.length, 2);
+});
+
+test('external changes prevent a reduce-only exit and new quotes', async () => {
+  const t = venueFixture('reya');
+  const { id } = await t.start({ windDown: true });
+  await t.advance(id);
+  Object.assign(t.control, { size: '0.2', fill: '0.1' });
+  await t.stop(id);
+  assert.equal((await t.advance(id)).status, 'paused');
+  assert.equal(t.closed.length, 0);
+  assert.equal(t.posted.length, 2);
 });

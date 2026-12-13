@@ -135,7 +135,11 @@ export function tradeXyzAdapter(network) {
   async function makerStatus(connection, id) {
     const result = await info('orderStatus', { user: connection.account, oid: id });
     if (result?.status === 'unknownOid') return 'unknownOid';
-    if (result?.status === 'order' && typeof result.order?.status === 'string') return result.order.status;
+    if (result?.status === 'order' && typeof result.order?.status === 'string') {
+      const { order, status } = result.order;
+      const filled = status === 'filled' ? order.origSz : dec(order.origSz).minus(order.sz).toFixed();
+      return { status, filled };
+    }
     throw new Error('TradeXYZ did not confirm the order status.');
   }
 

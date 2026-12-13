@@ -12,8 +12,7 @@ export function ondoHeaders(connection, method, pathWithQuery, body = '', time =
   return { 'ONDO-KEY-ID': connection.keyId, 'ONDO-TIMESTAMP': String(time), 'ONDO-SIGN': signature };
 }
 
-async function request(path, params = {}, connection, payload) {
-  const method = payload ? 'POST' : 'GET';
+async function request(path, params = {}, connection, payload, method = payload ? 'POST' : 'GET') {
   const query = new URLSearchParams(params).toString();
   const body = payload ? JSON.stringify(payload) : undefined;
   const headers = connection ? ondoHeaders(connection, method, query ? path + '?' + query : path, body) : {};
@@ -103,5 +102,19 @@ export function ondoAdapter() {
     throw new Error('Ondo IOC fill needs reconciliation.');
   }
 
-  return { validate, market, accountState, submit };
+  const path = q => '/v1/perps/orders/client:' + q.id;
+  async function postQuote(c, q) {
+    const row = await request('/v1/perps/orders', {}, c, {
+      market: q.symbol, side: q.side, size: q.quantity, price: q.price, clientOrderId: q.id,
+      type: 'limit', timeInForce: 'GTC', postOnly: true, reduceOnly: false,
+    });
+    if (row?.clientOrderId !== q.id) throw new Error('Unconfirmed Ondo order.');
+  }
+  const cancelQuote = (c, q) => request(path(q), {}, c, undefined, 'DELETE');
+  async function settledQuote(c, q) {
+    const row = await request(path(q), {}, c);
+    if (row?.clientOrderId === q.id && row.market === q.symbol && ['canceled', 'fullyfilled'].includes(row.status)) return row.filledSize;
+  }
+
+  return { validate, market, accountState, submit, makerState: accountState, postQuote, cancelQuote, settledQuote };
 }

@@ -117,7 +117,8 @@ export function lighterAdapter(network, env, root) {
       throw new Error('Lighter did not return a usable order nonce.');
     }
     const signed = await signer(connection, 'sign', {
-      market: leg.marketId, id: clientIndex, sell: leg.side === 'sell', reduceOnly, nonce,
+      market: leg.marketId, id: clientIndex, postOnly: leg.postOnly, expiry: leg.postOnly ? Date.now() + 120_000 : undefined,
+      sell: leg.side === 'sell', reduceOnly, nonce,
       baseAmount: minorUnits(leg.quantity, market.sizePlaces, Number.MAX_SAFE_INTEGER),
       price: minorUnits(leg.limit, market.pricePlaces, 2 ** 32 - 1),
     });
@@ -128,6 +129,7 @@ export function lighterAdapter(network, env, root) {
     const sent = await requestJson(host, '/api/v1/sendTx', {}, { method: 'POST', body });
     if (sent.code !== 200 || typeof sent.tx_hash !== 'string') throw new Error('Lighter acknowledgement needs reconciliation.');
 
+    if (leg.postOnly) return sent.tx_hash;
     for (let attempt = 0; attempt < 4; attempt++) {
       const history = await get('accountInactiveOrders', { account_index: accountIndex, market_id: leg.marketId, limit: 20 }, signed.token);
       const order = history.orders?.find(row => row.client_order_index === clientIndex && row.market_index === leg.marketId
@@ -144,5 +146,27 @@ export function lighterAdapter(network, env, root) {
     throw new Error('Lighter IOC fill needs reconciliation.');
   }
 
-  return { validate, market, accountState, submit };
+  const postQuote = (c, q, market) => submit(c, { ...q, limit: q.price, postOnly: true }, false, q.id, market);
+  async function lookup(c, q, active) {
+    const { token } = await signer(c, 'token');
+    const params = { account_index: Number(c.accountIndex), market_id: q.marketId, ...(!active && { limit: 100 }) };
+    const data = await get(active ? 'accountActiveOrders' : 'accountInactiveOrders', params, token);
+    return data.orders.find(r => r.client_order_index === Number.parseInt(q.id.slice(0, 12), 16)
+      && r.market_index === q.marketId && r.owner_account_index === params.account_index);
+  }
+  async function cancelQuote(c, q) {
+    const row = await lookup(c, q, true);
+    if (!row || !Number.isSafeInteger(row.order_index)) return;
+    const { nonce } = await get('nextNonce', { account_index: Number(c.accountIndex), api_key_index: Number(c.keyIndex) });
+    if (!Number.isSafeInteger(nonce) || nonce < 0) throw new Error('Missing nonce.');
+    const signed = await signer(c, 'cancel', { market: q.marketId, index: row.order_index, nonce });
+    const body = new URLSearchParams({ tx_type: signed.txType, tx_info: signed.txInfo });
+    await requestJson(host, '/api/v1/sendTx', {}, { method: 'POST', body });
+  }
+  async function settledQuote(c, q) {
+    const row = await lookup(c, q, false);
+    if (row?.status === 'filled' || row?.status?.startsWith('canceled')) return row.filled_base_amount;
+  }
+
+  return { validate, market, accountState, submit, makerState: accountState, postQuote, cancelQuote, settledQuote };
 }

@@ -156,3 +156,26 @@ test('Decibel requests server-authenticated market data and derives integer step
   assert.equal(book.minimum.toFixed(), '0.01');
   assert.equal(book.priceLimit(book.asks[0][0].plus('0.009'), 'buy').toFixed(), '124.41');
 });
+
+test('maker signing uses venue-specific passive flags and targeted cancellation', async () => {
+  const leg = { postOnly: true, marketId: 12, symbol: 'BTCRUSDPERP', side: 'buy', limit: '100', quantity: '1' };
+  const market = { tick: '0.1', step: '0.01', pricePlaces: 2, sizePlaces: 2 };
+  const c = { accountId: '2', account: address, agentKey: '0x' + seed, seed, address, accountIndex: '0' };
+  assert.equal(JSON.parse(arcusLimitOrder(c, leg, market, false, id, time).body).timeInForce, 'ALO');
+  assert.equal(decibelOrderArguments(address, leg, market, false, id)[5], 1);
+  const reya = await signReyaOrder(c, leg, false, 42n, 62n, 1800000000, true);
+  assert.equal(reya.timeInForce, 'GTC');
+  assert.equal(reya.postOnly, true);
+  const rise = await riseLimitOrder(c, leg, market, false, id, {
+    domain: { name: 'RISEx', version: '1', chainId: 4153, verifyingContract: address },
+    nonce: { nonce_anchor: '10', current_bitmap_index: 0 }, router: address,
+  }, time);
+  assert.equal(rise.post_only, true);
+  assert.equal(rise.time_in_force, 0);
+  const bullet = l => Buffer.from(signBulletOrder(seed, seed, l, false, 42n, time), 'base64').subarray(97);
+  assert.equal(bullet(leg)[42], 1);
+  const cancel = bullet({ ...leg, cancelClient: true });
+  assert.equal(cancel[2], 22);
+  assert.equal(cancel.readBigUInt64LE(11), 42n);
+  await assert.rejects(signTxFlowOrder(c.agentKey, 'testnet', { type: 'withdraw' }, time));
+});

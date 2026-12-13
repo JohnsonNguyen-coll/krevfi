@@ -64,15 +64,16 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
   const makerEnabled = enabled && network === 'mainnet';
   const makerContracts = new Map();
   const makerSnapshots = new Map();
-  function makerMarket(asset) {
-    if (makerSnapshots.get(asset)?.until > Date.now()) return makerSnapshots.get(asset).data;
-    const contract = makerContracts.get(asset);
-    const data = adapters[makerVenue].market(asset, contract && (() => orderBooks?.read(makerVenue, contract)))
-      .then(market => { makerContracts.set(asset, market); return market; });
-    makerSnapshots.set(asset, { data, until: Date.now() + 1_500 });
+  function makerMarket(asset, venue = makerVenue) {
+    const key = venue + ':' + asset;
+    if (makerSnapshots.get(key)?.until > Date.now()) return makerSnapshots.get(key).data;
+    const contract = makerContracts.get(key);
+    const data = adapters[venue].market(asset, contract && (() => orderBooks?.read(venue, contract)))
+      .then(market => { makerContracts.set(key, market); return market; });
+    makerSnapshots.set(key, { data, until: Date.now() + 1_500 });
     return data;
   }
-  const makersFor = store => marketMakingService(store, adapters[makerVenue], makerMarket, makerEnabled);
+  const makersFor = store => marketMakingService(store, adapters, makerMarket, makerEnabled);
   const runner = automationRunner(getStore, store => ({
     async advance(owner, id) {
       const job = await store.getAutomation(owner, id);
@@ -107,16 +108,17 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
     }
     if (request.method === 'GET' && path === '/api/trading/mm-book') {
       const asset = searchParams.get('asset');
-      if (network !== 'mainnet' || !tradeAssets[makerVenue].includes(asset)) return send(400, { error: 'Choose an available TradeXYZ market.' });
+      const venue = searchParams.get('venue') ?? makerVenue;
+      if (network !== 'mainnet' || !allowed.includes(venue) || !tradeAssets[venue].includes(asset)) return send(400, { error: 'Choose an available market.' });
       try {
-        const market = await makerMarket(asset);
+        const market = await makerMarket(asset, venue);
         if (market.time < Date.now() - 5_000 || !market.bids.length || !market.asks.length || market.bids[0][0].gte(market.asks[0][0])) {
           throw new Error('Stale book');
         }
         const levels = side => side.slice(0, 5).map(row => row.map(value => value.toFixed()));
         return send(200, { bids: levels(market.bids), asks: levels(market.asks), asOf: market.time });
       } catch {
-        return send(503, { error: 'TradeXYZ order book is temporarily unavailable.' });
+        return send(503, { error: 'Order book temporarily unavailable.' });
       }
     }
     if (request.method === 'GET' && path === '/api/trading/config') {
@@ -183,8 +185,8 @@ export function createTradingApi(env, root, { production = false, pool } = {}) {
       const { venue } = input;
       if (!allowed.includes(venue)) return send(400, { error: 'This trading venue is unavailable.' });
       const [previous, positions] = await Promise.all([store.getConnection(owner, venue), store.listActivePositions(owner)]);
-      const makerInUse = venue === makerVenue && (await store.listAutomation(owner))
-        .some(job => job.kind === 'market-making' && job.nextAt != null);
+      const makerInUse = (await store.listAutomation(owner))
+        .some(job => job.kind === 'market-making' && job.venue === venue && job.nextAt != null);
       if (makerInUse) return send(409, { error: 'Stop Market Making and wait for its quotes to clear first.' });
       const inUse = positions.some(row => row.legs.some(leg => leg.venue === venue));
       if (path.endsWith('/disconnect')) {

@@ -21,7 +21,7 @@ function orderUnits(value, precision) {
 export function decibelOrderArguments(account, leg, market, reduceOnly, id) {
   return [
     account, leg.marketId, orderUnits(leg.limit, market.pricePlaces), orderUnits(leg.quantity, market.sizePlaces),
-    leg.side === 'buy', 2, reduceOnly, id, null, null, null, null, null, null, null,
+    leg.side === 'buy', leg.postOnly ? 1 : 2, reduceOnly, id, null, null, null, null, null, null, null,
   ];
 }
 
@@ -116,5 +116,24 @@ export function decibelAdapter(token) {
     throw new Error('Decibel IOC fill needs reconciliation.');
   }
 
-  return { validate, market, accountState, submit };
+  async function write(c, method, args) {
+    const signer = apiWallet(c.apiWalletKey);
+    const transaction = await aptos.transaction.build.simple({ sender: signer.accountAddress,
+      data: { function: contractPackage + '::dex_accounts_entry::' + method, functionArguments: args } });
+    const pending = await aptos.signAndSubmitTransaction({ signer, transaction });
+    await aptos.waitForTransaction({ transactionHash: pending.hash, options: { timeoutSecs: 8 } });
+    return pending.hash;
+  }
+  const postQuote = (c, q, market) => write(c, 'place_order_to_subaccount',
+    decibelOrderArguments(c.account, { ...q, limit: q.price, postOnly: true }, market, false, q.id));
+  const cancelQuote = (c, q) => write(c, 'cancel_client_order_to_subaccount', [c.account, q.id, q.marketId]);
+  async function settledQuote(c, q) {
+    const history = await read('order_history', { account: c.account, market: q.marketId, asset_type: 'perp', limit: 100 });
+    const row = history.items.find(r => r.client_order_id === q.id && addressKey(r.market) === q.marketId);
+    if (!row || !dec(row.orig_size).eq(q.quantity)) return;
+    if (row.status.toUpperCase() === 'FILLED') return q.quantity;
+    if (row.status.toUpperCase() === 'CANCELLED') return dec(q.quantity).minus(row.size_delta).toFixed();
+  }
+
+  return { validate, market, accountState, submit, makerState: accountState, postQuote, cancelQuote, settledQuote };
 }

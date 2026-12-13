@@ -13,7 +13,7 @@ const types = { Agent: [
 
 export async function signTxFlowOrder(agentKey, network, action, nonce) {
   const { type, ...body } = action;
-  if (type !== 'order') throw new Error('TxFlow signer only accepts order actions.');
+  if (!['order', 'cancelByCloid'].includes(type)) throw new Error('TxFlow signer only accepts order and cancel actions.');
   const suffix = Buffer.alloc(9);
   suffix.writeBigUInt64BE(BigInt(nonce));
   const connectionId = keccak256(Buffer.concat([encode(body), suffix]));
@@ -111,5 +111,21 @@ export function txFlowAdapter(network, read = requestJson) {
     throw new Error('TxFlow accepted the request. Confirm its final order status on the venue.');
   }
 
-  return { validate, market, accountState, submit };
+  async function sendAction(c, action) {
+    const reply = await post('/exchange', await signTxFlowOrder(c.agentKey, network, action, Date.now()));
+    if (reply?.status !== 'ok' || reply.code !== 0) throw new Error('Unconfirmed TxFlow request.');
+  }
+  const postQuote = (c, q) => sendAction(c, {
+    type: 'order', grouping: 'na', orders: [{ a: q.marketId, b: q.side === 'buy', p: q.price, s: q.quantity,
+      r: false, t: { limit: { tif: 'Alo' } }, c: q.id, m: 'cross' }],
+  });
+  const cancelQuote = (c, q) => sendAction(c, { type: 'cancelByCloid', cancels: [{ asset: q.marketId, cloid: q.id }] });
+  async function settledQuote(c, q) {
+    const history = await info('historicalOrders', { user: c.account, accountType: ['perp'],
+      coin: String(q.marketId), startTimeMs: q.sentAt - 5000, limit: 100 });
+    const row = history.data.find(item => item.order?.cloid === q.id);
+    if (['filled', 'canceled', 'cancelled', 'rejected'].includes(row?.status)) return row.order.filledAmount;
+  }
+
+  return { validate, market, accountState, submit, makerState: accountState, postQuote, cancelQuote, settledQuote };
 }

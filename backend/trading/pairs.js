@@ -66,8 +66,8 @@ export function pairService(store, adapters, ordersEnabled, orderBooks) {
   }
 
   async function checkOpen(legs, asset, owner) {
-    if (legs.some(leg => leg.venue === 'tradexyz') && (await store.listAutomation(owner))
-      .some(job => job.kind === 'market-making' && job.asset === asset && job.nextAt != null)) {
+    if ((await store.listAutomation(owner))
+      .some(job => job.kind === 'market-making' && legs.some(leg => leg.venue === job.venue) && job.asset === asset && job.nextAt != null)) {
       throw new Error('Stop Market Making and clear its quotes before opening this pair.');
     }
     if ((await store.listActivePositions(owner)).some(row => row.asset === asset)) {

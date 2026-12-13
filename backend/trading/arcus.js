@@ -32,7 +32,7 @@ export function arcusLimitOrder(connection, leg, market, reduceOnly, id, now = D
   // The engine signs literal integers, including timestamps beyond JavaScript's safe integer range.
   const canonical = '{"ad":' + JSON.stringify(address) + ',"ai":' + accountIndex + ',"c":' + JSON.stringify(id) +
     ',"ct":' + timestamp + ',"g":' + goodTilTime * 1000n + ',"m":' + leg.marketId +
-    ',"op":1,"p":' + p + ',"q":' + q + ',"r":' + Number(reduceOnly) + ',"s":' + Number(!buy) + ',"t":2,"v":1}';
+    ',"op":1,"p":' + p + ',"q":' + q + ',"r":' + Number(reduceOnly) + ',"s":' + Number(!buy) + ',"t":' + (leg.postOnly ? 3 : 2) + ',"v":1}';
   return {
     headers: {
       'Content-Type': 'application/json', 'X-API-Key': apiKey,
@@ -40,7 +40,7 @@ export function arcusLimitOrder(connection, leg, market, reduceOnly, id, now = D
     },
     body: JSON.stringify({
       address, accountIndex, clientId: id, marketId: leg.marketId, orderSide: buy ? 'BUY' : 'SELL',
-      orderType: 'LIMIT', quantity: leg.quantity, price: leg.limit, timeInForce: 'IOC', reduceOnly,
+      orderType: 'LIMIT', quantity: leg.quantity, price: leg.limit, timeInForce: leg.postOnly ? 'ALO' : 'IOC', reduceOnly,
       goodTilTime: String(goodTilTime), timestamp: String(timestamp),
     }),
   };
@@ -126,5 +126,31 @@ export function arcusAdapter(network, read = requestJson) {
     throw new Error('Arcus did not confirm the order; check its positions and order history.');
   }
 
-  return { validate, market, accountState, submit };
+  async function postQuote(c, q, market) {
+    const options = arcusLimitOrder(c, { ...q, limit: q.price, postOnly: true }, market, false, q.id);
+    const row = await get('placeOrder', {}, { ...options, method: 'POST' });
+    if (row.clientId !== q.id || !row.orderId) throw new Error('Unconfirmed Arcus order.');
+    return row.orderId;
+  }
+  async function cancelQuote(c, q) {
+    const key = keyFromSeed(c.seed);
+    const timestamp = String(BigInt(Date.now()) * 1000000n);
+    const address = c.address.toLowerCase();
+    const accountIndex = Number(c.accountIndex);
+    const payload = '{"ad":' + JSON.stringify(address) + ',"ai":' + accountIndex + ',"c":' + JSON.stringify(q.id)
+      + ',"ct":' + timestamp + ',"m":' + q.marketId + ',"op":2,"v":1}';
+    await get('cancelOrder', {}, { method: 'POST', headers: {
+      'Content-Type': 'application/json', 'X-Timestamp': timestamp,
+      'X-API-Key': createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex'),
+      'X-Signature': sign(null, Buffer.from(payload), key).toString('hex'),
+    }, body: JSON.stringify({ address, accountIndex, kind: 'clientId', clientId: q.id, marketId: q.marketId, timestamp }) });
+  }
+  async function settledQuote(c, q) {
+    const params = accountParams(c);
+    const row = q.receipt ? await get('order/' + encodeURIComponent(q.receipt), params)
+      : (await get('orders', { ...params, market: q.symbol, limit: 100 })).orders.find(r => r.clientId === q.id);
+    if (row?.clientId === q.id && terminal.has(row.status)) return row.filledSize;
+  }
+
+  return { validate, market, accountState, submit, makerState: accountState, postQuote, cancelQuote, settledQuote };
 }

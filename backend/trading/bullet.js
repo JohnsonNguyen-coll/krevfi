@@ -39,7 +39,7 @@ export function signBulletOrder(seed, chainHash, leg, reduceOnly, clientId, time
   // Borsh RuntimeCall::Exchange / User / PlaceOrders with one order.
   const call = Buffer.from([7, 0, 20, 0, 0, 1, 0, 0, 0]);
   call.writeUInt16LE(leg.marketId, 3);
-  const flags = Buffer.from([leg.side === 'sell' ? 1 : 0, 3, reduceOnly ? 1 : 0, 1]);
+  const flags = Buffer.from([leg.side === 'sell' ? 1 : 0, leg.postOnly ? 1 : 3, reduceOnly ? 1 : 0, 1]);
   const orderId = Buffer.alloc(8);
   orderId.writeBigUInt64LE(clientId);
   // No stop, no replace, no subaccount override. The delegate resolves to its parent.
@@ -48,7 +48,13 @@ export function signBulletOrder(seed, chainHash, leg, reduceOnly, clientId, time
   tail.writeBigUInt64LE(BigInt(timestamp), 4);
   tail.writeBigUInt64LE(1n << 48n, 20); // Max fee, low half of the u128 field.
   hash.copy(tail, 37, 0, 8);
-  const unsigned = Buffer.concat([call, encodeDecimal(leg.limit), encodeDecimal(leg.quantity), flags, orderId, tail]);
+  let unsigned;
+  if (leg.cancelClient) {
+    call[2] = 22; // UserAction::CancelOrders, None order_id, Some client_order_id.
+    unsigned = Buffer.concat([call, Buffer.from([0, 1]), orderId, tail.subarray(2)]);
+  } else {
+    unsigned = Buffer.concat([call, encodeDecimal(leg.limit), encodeDecimal(leg.quantity), flags, orderId, tail]);
+  }
   const version = Buffer.from([0]);
   const signature = sign(null, Buffer.concat([version, unsigned, hash]), key);
   return Buffer.concat([version, signature, publicKey(key), unsigned]).toString('base64');
@@ -134,5 +140,25 @@ export function bulletAdapter() {
     throw new Error('Bullet IOC fill needs reconciliation.');
   }
 
-  return { validate, market, accountState, submit };
+  const clientId = q => BigInt('0x' + q.id.slice(0, 12));
+  async function write(c, q, cancelClient) {
+    const body = signBulletOrder(c.delegateSeed, q.chainHash,
+      { ...q, limit: q.price, postOnly: true, cancelClient }, false, clientId(q));
+    const result = await requestJson(host, '/tx/submit', {}, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body }),
+    });
+    if (!result.id) throw new Error('Unconfirmed Bullet request.');
+    return result.id;
+  }
+  const postQuote = (c, q) => write(c, q, false);
+  const cancelQuote = (c, q) => write(c, q, true);
+  async function settledQuote(c, q) {
+    const params = { address: c.ownerAddress, symbol: q.symbol, limit: 100 };
+    const orders = await read('/fapi/v1/allOrders', params);
+    const row = orders.data.find(r => q.receipt && r.txHashes?.includes(q.receipt) && r.symbol === q.symbol
+      && r.side?.toLowerCase() === q.side && dec(r.origQty).eq(q.quantity));
+    if (['FILLED', 'CANCELED', 'EXPIRED'].includes(row?.status)) return row.executedQty;
+  }
+
+  return { validate, market, accountState, submit, makerState: accountState, postQuote, cancelQuote, settledQuote };
 }

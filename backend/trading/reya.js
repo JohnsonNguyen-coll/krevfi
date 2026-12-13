@@ -36,7 +36,7 @@ function e18(value) {
   return BigInt(scaled.toFixed());
 }
 
-export async function signReyaOrder(connection, leg, reduceOnly, clientOrderId, nonce, deadline) {
+export async function signReyaOrder(connection, leg, reduceOnly, clientOrderId, nonce, deadline, postOnly = false) {
   const signer = privateKeyToAccount(connection.agentKey);
   const accountId = accountNumber(connection);
   const isBuy = leg.side === 'buy';
@@ -47,13 +47,13 @@ export async function signReyaOrder(connection, leg, reduceOnly, clientOrderId, 
       order: {
         accountId: BigInt(accountId), marketId: BigInt(leg.marketId), exchangeId: BigInt(exchangeId), orderType: 0,
         quantity: e18(leg.quantity) * (isBuy ? 1n : -1n), limitPrice: e18(leg.limit), triggerPrice: 0n,
-        timeInForce: 1, clientOrderId, reduceOnly, postOnly: false, expiresAfter: 0n, signer: signer.address, nonce,
+        timeInForce: postOnly ? 0 : 1, clientOrderId, reduceOnly, postOnly, expiresAfter: 0n, signer: signer.address, nonce,
       },
     },
   });
   return {
     accountId, symbol: leg.symbol, exchangeId, isBuy, limitPx: leg.limit, qty: leg.quantity,
-    orderType: 'LIMIT', timeInForce: 'IOC', reduceOnly, postOnly: false, clientOrderId: clientOrderId.toString(),
+    orderType: 'LIMIT', timeInForce: postOnly ? 'GTC' : 'IOC', reduceOnly, postOnly, clientOrderId: clientOrderId.toString(),
     signature, nonce: nonce.toString(), signerWallet: signer.address, deadline,
   };
 }
@@ -118,8 +118,7 @@ export function reyaAdapter() {
     };
   }
 
-  async function submit(connection, leg, reduceOnly, id) {
-    const clientId = BigInt('0x' + id.slice(0, 16));
+  function nextNonce(connection) {
     const clock = BigInt(Date.now()) * 1000n;
     const signer = privateKeyToAccount(connection.agentKey).address;
     const previous = nonces.get(signer) ?? 0n;
@@ -129,6 +128,12 @@ export function reyaAdapter() {
       if (nonces.size >= 2_000) throw new Error('Reya signer is busy.');
     }
     nonces.set(signer, nonce);
+    return nonce;
+  }
+
+  async function submit(connection, leg, reduceOnly, id) {
+    const clientId = BigInt('0x' + id.slice(0, 16));
+    const nonce = nextNonce(connection);
     const order = await signReyaOrder(connection, leg, reduceOnly, clientId, nonce, Math.floor(Date.now() / 1000) + 30);
     const outcome = await requestJson(host, '/v2/createOrder', {}, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(order),
@@ -140,5 +145,37 @@ export function reyaAdapter() {
     return { size: dec(outcome.cumQty ?? 0).toFixed(), id: outcome.orderId };
   }
 
-  return { validate, market, accountState, submit };
+  const clientTag = q => BigInt('0x' + q.id.slice(0, 16)).toString();
+  const post = (path, body) => requestJson(host, '/v2/' + path, {}, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  async function postQuote(c, q) {
+    const order = await signReyaOrder(c, { ...q, limit: q.price }, false, BigInt(clientTag(q)),
+      nextNonce(c), Math.floor(Date.now() / 1000) + 30, true);
+    const result = await post('createOrder', order);
+    if (result.clientOrderId !== order.clientOrderId || !result.orderId) throw new Error('Unconfirmed Reya order.');
+    return result.orderId;
+  }
+  async function cancelQuote(c, q) {
+    const nonce = nextNonce(c);
+    const deadline = Math.floor(Date.now() / 1000) + 30;
+    const accountId = accountNumber(c);
+    const clientOrderId = clientTag(q);
+    const uints = names => names.map(name => ({ name, type: 'uint64' }));
+    const signature = await privateKeyToAccount(c.agentKey).signTypedData({
+      domain, primaryType: 'OrderCancel', types: {
+        OrderCancel: [...uints(['verifyingChainId', 'deadline']), { name: 'cancel', type: 'OrderCancelDetails' }],
+        OrderCancelDetails: uints(['accountId', 'marketId', 'orderId', 'clOrdId', 'nonce']),
+      }, message: { verifyingChainId: reyaChainId, deadline,
+        cancel: { accountId, marketId: q.marketId, orderId: 0n, clOrdId: BigInt(clientOrderId), nonce } },
+    });
+    await post('cancelOrder', { accountId, symbol: q.symbol, signature, nonce: nonce.toString(), deadline, clientOrderId });
+  }
+  async function settledQuote(c, q) {
+    const history = await wallet(ownerAddress(c), 'orderHistory', { accountId: accountNumber(c), limit: 100 });
+    const row = history.data.find(r => r.clientOrderId === clientTag(q) && r.symbol === q.symbol && r.accountId === accountNumber(c));
+    if (['FILLED', 'CANCELLED'].includes(row?.status)) return row.cumQty ?? (row.fillCount === 0 ? '0' : undefined);
+  }
+
+  return { validate, market, accountState, submit, makerState: accountState, postQuote, cancelQuote, settledQuote };
 }

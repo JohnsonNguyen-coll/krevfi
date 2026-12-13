@@ -42,9 +42,9 @@ export function qfexAdapter(network) {
     });
   }
 
-  function authenticatedGet(connection, path) {
+  function authenticatedGet(connection, path, params = {}) {
     const { public_key, nonce, unix_ts, signature } = sign(connection);
-    return requestJson(rest, path, {}, { headers: {
+    return requestJson(rest, path, params, { headers: {
       'x-qfex-public-key': public_key, 'x-qfex-nonce': nonce,
       'x-qfex-timestamp': String(unix_ts), 'x-qfex-hmac-signature': signature,
     } });
@@ -87,6 +87,7 @@ export function qfexAdapter(network) {
       !row.order_time_in_force?.includes('IOC')) throw new Error('QFEX market is unavailable.');
     const tick = dec(row.tick_size);
     return {
+      makerAllowed: row.order_types?.includes('ALO') && row.order_time_in_force.includes('GTC'),
       symbol, marketId: symbol, step: dec(row.lot_size), minimum: dec(row.min_quantity),
       radarTakerRate: category === 'EQUITY' ? 0.001 : 0.0005,
       ...book,
@@ -136,5 +137,31 @@ export function qfexAdapter(network) {
     });
   }
 
-  return { validate, market, accountState, submit };
+  function command(c, q, cancel) {
+    let sent = false;
+    return exchange(c, (msg, send, done) => {
+      if (msg.authenticated) send('subscribe', { channels: ['order_responses'] });
+      if (!sent && (msg.subscribed === 'order_responses' || (msg.type === 'subscribed' && msg.channel === 'order_responses'))) {
+        sent = true;
+        if (cancel) send('cancel_order', { symbol: q.symbol, order_id: q.receipt || q.id,
+          cancel_order_id_type: q.receipt ? 'order_id' : 'client_order_id' });
+        else send('add_order', { symbol: q.symbol, side: q.side.toUpperCase(), order_type: 'ALO',
+          order_time_in_force: 'GTC', quantity: Number(q.quantity), price: Number(q.price),
+          reduce_only: false, client_order_id: q.id });
+      }
+      const row = msg.order_response;
+      if (row?.client_order_id !== q.id || row.symbol !== q.symbol) return;
+      if (row.status === 'REJECTED') throw new Error('Rejected order.');
+      if (row.order_id) done(row.order_id);
+    });
+  }
+  const postQuote = (c, q) => command(c, q, false);
+  const cancelQuote = (c, q) => command(c, q, true);
+  async function settledQuote(c, q) {
+    const result = await authenticatedGet(c, '/user/historic-orders', { client_order_id: q.id });
+    const row = result.data.find(r => r.client_order_id === q.id && r.symbol === q.symbol && (!q.receipt || r.order_id === q.receipt));
+    if (row?.terminal_status) return row.filled_qty;
+  }
+
+  return { validate, market, accountState, submit, makerState: accountState, postQuote, cancelQuote, settledQuote };
 }
