@@ -95,7 +95,11 @@ export function DecibelForm({ owner, addresses, setWallet }) {
     <small>Never enter your main wallet key. Keep APT in the API wallet for gas.</small>
     <label className="decibel-consent" key={selected + attempt}>
       <input type="checkbox" name="consent" required disabled={busy || !selected} />
-      <span>I authorize Krevfi to store my encrypted API key and trade on this account. Trading can cause losses.</span>
+      <span>
+        <strong>Authorize trading</strong>
+        I allow Krevfi to store my encrypted API key and trade on this account.
+        <small>Trading can cause losses.</small>
+      </span>
     </label>
     {error && <p className="negative" role="alert">{error}</p>}
     <button className="button compact" disabled={busy || !selected}>{busy ? 'Verifying…' : 'Connect API'}</button>
