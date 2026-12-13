@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api.js';
 import { useEffect, useState } from 'react';
 import { day } from '../../markets.js';
 import { mergeFundingRates, useFundingStream } from './useFundingStream.js';
@@ -33,7 +34,7 @@ export function useFundingRates({ active, asset, current, days, start, end }) {
       }
       try {
         const path = current ? '/api/funding/current' : '/api/funding';
-        const response = await fetch(path + '?' + query, { signal: controller.signal });
+        const response = await apiFetch(path + '?' + query, { signal: controller.signal });
         if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Funding API is unavailable.');
         const data = await response.json();
         if (!response.ok) throw new Error(data.error);

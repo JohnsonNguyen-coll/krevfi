@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api.js';
 import { useEffect, useState } from 'react';
 import { VenueSelect } from '../../components/VenueSelect.jsx';
 import { AssetSelect } from '../../components/AssetSelect.jsx';
@@ -36,7 +37,7 @@ function OrderBook({ values, venue, asset, available, market }) {
     const controller = new AbortController();
     async function poll() {
       try {
-        const response = await fetch('/api/trading/mm-book?' + new URLSearchParams({ venue, asset }), { signal: controller.signal });
+        const response = await apiFetch('/api/trading/mm-book?' + new URLSearchParams({ venue, asset }), { signal: controller.signal });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error);
         if (!controller.signal.aborted) setSnapshot({ asset, data });

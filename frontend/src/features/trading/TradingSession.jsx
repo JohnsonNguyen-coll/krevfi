@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api.js';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { appId } from '../../auth/PrivySession.jsx';
@@ -10,7 +11,7 @@ function useConfig() {
   const [config, setConfig] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/trading/config', { signal: controller.signal })
+    apiFetch('/api/trading/config', { signal: controller.signal })
       .then(response => response.json()).then(setConfig)
       .catch(() => { if (!controller.signal.aborted) setConfig({ configured: false }); });
     return () => controller.abort();
@@ -27,7 +28,7 @@ function AuthenticatedSession({ children }) {
   const request = useCallback(async (route, input) => {
     const token = await getAccessToken();
     if (!token) throw new Error('Sign in to continue.');
-    const response = await fetch('/api/trading/' + route, {
+    const response = await apiFetch('/api/trading/' + route, {
       method: input === undefined ? 'GET' : 'POST',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: input === undefined ? undefined : JSON.stringify(input),

@@ -1,0 +1,23 @@
+FROM node:22-bookworm-slim AS dependencies
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+
+FROM node:22-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production HOST=0.0.0.0 KREVFI_LIGHTER_PYTHON=/opt/lighter/bin/python
+COPY backend/requirements.txt ./backend/
+RUN apt-get update && apt-get install -y --no-install-recommends python3-venv ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m venv /opt/lighter \
+    && "$KREVFI_LIGHTER_PYTHON" -m pip install --no-cache-dir -r backend/requirements.txt \
+    && "$KREVFI_LIGHTER_PYTHON" -c "from lighter.signer_client import get_signer; assert get_signer()"
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY package.json ./
+COPY backend ./backend
+COPY certs/prod-ca-2021.crt ./certs/
+COPY frontend/src/markets.js frontend/src/brands.json ./frontend/src/
+COPY frontend/src/features/trading/reyaPermission.js ./frontend/src/features/trading/
+USER node
+RUN node --input-type=module -e "await import('./backend/server.js')"
+CMD ["node", "backend/server.js", "--api-only"]

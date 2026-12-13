@@ -1,3 +1,4 @@
+import { originPolicy } from './origins.js';
 import { venues as currentVenues } from '../frontend/src/markets.js';
 import WebSocket, { WebSocketServer } from 'ws';
 import { pairTradeAssetIds } from './trading/pairs.js';
@@ -107,7 +108,7 @@ function connectVenue(venue, source) {
   return { subscribe, latest };
 }
 
-export function registerFundingStream(server) {
+export function registerFundingStream(server, policy = originPolicy()) {
   if (!server) return;
   const stream = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   const venues = new Map(currentVenues.flatMap(({ id }) => {
@@ -116,14 +117,13 @@ export function registerFundingStream(server) {
   }));
 
   function upgrade(request, socket, head) {
-    let url, origin;
+    let url;
     try {
       url = new URL(request.url, 'http://localhost');
-      origin = request.headers.origin ? new URL(request.headers.origin) : null;
     } catch { return; }
     if (url.pathname !== streamPath) return;
     const asset = url.searchParams.get('asset');
-    if (!pairTradeAssetIds.has(asset) || (origin && origin.host !== request.headers.host)) {
+    if (!pairTradeAssetIds.has(asset) || !policy.accepts(request)) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }

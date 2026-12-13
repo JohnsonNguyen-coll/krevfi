@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api.js';
 import { useEffect, useState } from 'react';
 import { assetInfo, assets } from '../../markets.js';
 
@@ -7,7 +8,7 @@ export function useMarketCatalog() {
   const [catalog, setCatalog] = useState(defaults);
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/markets', { signal: controller.signal })
+    apiFetch('/api/markets', { signal: controller.signal })
       .then(response => {
         if (!response.ok) throw new Error('Market catalog unavailable.');
         return response.json();

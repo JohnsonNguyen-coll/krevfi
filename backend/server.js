@@ -1,3 +1,4 @@
+import { originPolicy } from './origins.js';
 import { configuredRadarCache } from './radarCache.js';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +14,8 @@ import { tradingPool } from './trading/postgresStore.js';
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 export function createProductionServer(config, pool, directory = resolve(root, 'dist')) {
-  const staticFiles = sirv(directory, {
+  const policy = originPolicy(config.KREVFI_ALLOWED_ORIGINS, directory === null);
+  const staticFiles = directory && sirv(directory, {
     single: true, brotli: true, gzip: true, etag: true,
     setHeaders(response, path) {
       response.setHeader('Cache-Control', path.startsWith('/assets/')
@@ -34,12 +36,14 @@ export function createProductionServer(config, pool, directory = resolve(root, '
         return;
       }
       if (path.startsWith('/api/')) {
+        if (policy.handle(request, response)) return;
         await fundingResponse(request, response, () => trading(request, response, () => {
           response.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
           response.end(JSON.stringify({ error: 'Unknown API endpoint.' }));
         }), getLiveRate, readDecibel, radar);
         return;
       }
+      if (!staticFiles) { response.writeHead(404).end(); return; }
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         response.writeHead(405, { Allow: 'GET, HEAD' }).end();
         return;
@@ -50,7 +54,7 @@ export function createProductionServer(config, pool, directory = resolve(root, '
       response.end('Service temporarily unavailable.');
     }
   });
-  const getLiveRate = registerFundingStream(server);
+  const getLiveRate = registerFundingStream(server, policy);
   server.once('listening', trading.startAutomation);
   if (readDecibel) server.once('listening', readDecibel.start);
   const stopWork = () => Promise.all([trading.stopAutomation(), readDecibel?.stop()]);
@@ -61,7 +65,9 @@ export function createProductionServer(config, pool, directory = resolve(root, '
 }
 
 async function start() {
+  const apiOnly = process.argv.includes('--api-only');
   const env = { ...loadEnv('production', root, ''), ...process.env };
+  if (apiOnly && !env.KREVFI_ALLOWED_ORIGINS?.trim()) throw new Error('Set KREVFI_ALLOWED_ORIGINS for the API server.');
   if (!env.KREVFI_DATABASE_URL?.trim()) throw new Error('Set KREVFI_DATABASE_URL in the production environment.');
   const pool = tradingPool(env);
   try {
@@ -71,7 +77,7 @@ async function start() {
       (SELECT count(*) FROM (SELECT 1 FROM krevfi.quotes LIMIT 1) AS quote_check),
       (SELECT count(*) FROM (SELECT 1 FROM krevfi.reya_signer_setup LIMIT 1) AS setup_check),
       (SELECT count(*) FROM (SELECT 1 FROM krevfi.automation_jobs LIMIT 1) AS automation_check)`);
-    const server = createProductionServer(env, pool);
+    const server = createProductionServer(env, pool, apiOnly ? null : undefined);
     server.on('error', () => {
       console.error('Could not start the Krevfi HTTP server.');
       process.exitCode = 1;
@@ -90,7 +96,7 @@ async function start() {
     }
   } catch {
     await pool.end();
-    throw new Error('Could not reach the trading database. Check the URL, TLS certificate and SQL migration.');
+    throw new Error('Could not initialize Krevfi. Check allowed origins, database TLS and SQL migrations.');
   }
 }
 

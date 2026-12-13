@@ -1,0 +1,17 @@
+**
+!package.json
+!package-lock.json
+!backend/
+!backend/**
+!certs/
+!certs/prod-ca-2021.crt
+!frontend/
+!frontend/src/
+!frontend/src/markets.js
+!frontend/src/brands.json
+!frontend/src/features/
+!frontend/src/features/trading/
+!frontend/src/features/trading/reyaPermission.js
+**/*.test.js
+**/.env*
+**/__pycache__

@@ -1,3 +1,4 @@
+import { fundingSocketUrl } from '../../api.js';
 import { useEffect, useState } from 'react';
 
 const retryDelay = 5_000;
@@ -20,10 +21,7 @@ export function useFundingStream(enabled, asset) {
 
     function connect() {
       if (document.visibilityState === 'hidden') return;
-      const url = new URL('/api/funding/stream', window.location.href);
-      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      url.searchParams.set('asset', asset);
-      const connection = new WebSocket(url);
+      const connection = new WebSocket(fundingSocketUrl(asset));
       socket = connection;
 
       connection.addEventListener('message', event => {

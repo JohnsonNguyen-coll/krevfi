@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api.js';
 import { useEffect, useState } from 'react';
 import { money, percent, valueTone, venueName } from '../../markets.js';
 import { projectFundingNet } from './projectFundingNet.js';
@@ -44,7 +45,7 @@ export function useRadarCosts(active, rows, scenario) {
         const pairs = group.map(key => key.slice(asset.length + 1)).join(',');
         const params = new URLSearchParams({ asset, pairs, capital, slippageBps });
         try {
-          const response = await fetch('/api/trading/radar-costs?' + params, { signal: controller.signal });
+          const response = await apiFetch('/api/trading/radar-costs?' + params, { signal: controller.signal });
           if (!response.ok) throw new Error();
           const { estimates } = await response.json();
           return estimates.map(([pair, cost]) => [asset + ':' + pair, cost]);

@@ -1,0 +1,8 @@
+backend/
+certs/
+supabase/
+work/
+.env*
+.npm-cache/
+test/
+dist/

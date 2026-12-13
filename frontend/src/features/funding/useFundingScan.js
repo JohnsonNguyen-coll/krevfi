@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api.js';
 import { useEffect, useState } from 'react';
 import { rollingRange } from './useFundingRates.js';
 
@@ -24,7 +25,7 @@ export function useFundingScan({ active, days, start, end, refresh }) {
           const query = new URLSearchParams({
             start: new Date(range.start).toISOString(), end: new Date(range.end).toISOString(), offset,
           });
-          const response = await fetch('/api/funding/scan?' + query, { signal: controller.signal });
+          const response = await apiFetch('/api/funding/scan?' + query, { signal: controller.signal });
           const page = await response.json();
           if (!response.ok) throw new Error(page.error || 'The funding scan is unavailable.');
           if (controller.signal.aborted) return;

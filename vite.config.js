@@ -1,5 +1,5 @@
 import { configuredRadarCache } from './backend/radarCache.js';
-import { fileURLToPath } from 'node:url';
+import frontend, { envDir } from './vite.frontend.js';
 import { defineConfig, loadEnv } from 'vite';
 import { createDecibelHistory } from './backend/fundingDecibelHistory.js';
 import { tradingPool } from './backend/trading/postgresStore.js';
@@ -8,8 +8,9 @@ import { registerFundingStream } from './backend/fundingStream.js';
 import { createTradingApi } from './backend/trading/api.js';
 
 export default defineConfig(({ mode, isPreview }) => {
-  const envDir = fileURLToPath(new URL('./', import.meta.url));
+  const options = frontend({ mode });
   const config = { ...loadEnv(mode, envDir, ''), ...process.env };
+  if (config.VITE_API_URL?.trim()) return options;
   const tradingApi = createTradingApi(config, envDir, { production: Boolean(isPreview && mode === 'production') });
   function register(server) {
     const getLiveRate = registerFundingStream(server.httpServer);
@@ -27,10 +28,7 @@ export default defineConfig(({ mode, isPreview }) => {
     server.httpServer?.once('close', tradingApi.stopAutomation);
   }
   return {
-    root: fileURLToPath(new URL('./frontend/', import.meta.url)),
-    envDir,
-    build: { outDir: '../dist', emptyOutDir: true },
-    esbuild: { jsx: 'automatic' },
+    ...options,
     plugins: [{ name: 'krevfi-api', configureServer: register, configurePreviewServer: register }],
   };
 });
