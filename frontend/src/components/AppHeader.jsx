@@ -8,9 +8,9 @@ export function AppHeader({ screen }) {
   return <header className="topbar app-topbar"><div className="topbar-inner with-app-nav">
     <BrandLink />
     <nav className="app-nav" aria-label="App navigation">
-      {[['radar', 'Funding Radar'], ['trade', 'Pair Trade'], ['maker', 'Market Making'], ['positions', 'Positions']].map(([id, name]) =>
+      {[['radar', 'Funding Radar', 'Radar'], ['trade', 'Pair Trade', 'Trade'], ['maker', 'Market Making', 'Maker'], ['positions', 'Positions', 'Positions']].map(([id, name, compact]) =>
         <a className="app-nav-link" href={appRoutes[id]} onClick={event => followAppLink(event, id)}
-          key={id} aria-current={screen === id ? 'page' : undefined}>{name}</a>)}
+          key={id} aria-label={name} aria-current={screen === id ? 'page' : undefined}><span className="nav-full">{name}</span><span className="nav-short">{compact}</span></a>)}
       <HeaderDropdown label="More" align="end" key={screen} openOnHover>{phaseTwo.map(name =>
         <div className="header-dropdown-row" key={name}><span>{name}</span><small>Coming soon</small></div>)}</HeaderDropdown>
     </nav>

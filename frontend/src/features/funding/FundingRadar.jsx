@@ -180,7 +180,7 @@ export function FundingRadar({ active, create, asset, setAsset, marketCatalog })
           }} />
         </div>
         {result?.decibelPending && <p className="table-meta" role="status">Syncing Decibel funding from Aptos…</p>}
-        {rows.length > 0 ? <div className="table-scroll"><table className="radar-table">
+        {rows.length > 0 ? <div className="table-scroll"><table className="radar-table history-rates">
           <thead><tr><th>Asset</th><th>Long venue</th><th>Long funding</th><th>Short venue</th><th>Short funding</th><th>Funding gap</th><th>Historical APR</th><th aria-sort={costs ? 'descending' : undefined}>Est. net profit</th>
             <th>Max size / leg</th><th>Action</th></tr></thead>
           <tbody>{visible.map(row => <tr key={rowKey(row)}><td><Asset id={row.asset} data={marketCatalog.get(row.asset)} full /></td>

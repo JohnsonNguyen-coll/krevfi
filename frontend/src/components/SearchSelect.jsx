@@ -27,7 +27,18 @@ export function SearchSelect({ label, placeholder, options, value, onChange, ren
   function place() {
     if (!trigger.current || !panel.current) return;
     const rect = trigger.current.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const height = viewport?.height ?? window.innerHeight;
+    const top = viewport?.offsetTop ?? 0;
     const width = Math.min(Math.max(rect.width, 280), window.innerWidth - 24);
+    if (window.innerWidth <= 600 || height < 390) {
+      Object.assign(panel.current.style, {
+        left: '12px', width: 'calc(100% - 24px)', top: 'auto',
+        bottom: Math.max(12, window.innerHeight - top - height + 12) + 'px',
+        maxHeight: Math.max(100, height - 24) + 'px',
+      });
+      return;
+    }
     const below = window.innerHeight - rect.bottom - 16;
     const above = rect.top - 16;
     const flip = below < 350 && above > below;
@@ -53,11 +64,15 @@ export function SearchSelect({ label, placeholder, options, value, onChange, ren
     }
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', place);
+    window.visualViewport?.addEventListener('resize', place);
+    window.visualViewport?.addEventListener('scroll', place);
     window.addEventListener('popstate', onNavigate);
     window.addEventListener(appNavigationEvent, onNavigate);
     return () => {
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', place);
+      window.visualViewport?.removeEventListener('resize', place);
+      window.visualViewport?.removeEventListener('scroll', place);
       window.removeEventListener('popstate', onNavigate);
       window.removeEventListener(appNavigationEvent, onNavigate);
     };

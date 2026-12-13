@@ -176,7 +176,81 @@
   .radar-controls { grid-template-columns: minmax(0, 1fr); }
   .radar-filters { max-width: none; }
   .radar-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-self: stretch; }
-  .radar-actions .button { padding-inline: 8px; }
+  .radar-actions .button { padding-inline: 5px; min-height: 42px; font-size: .83rem; gap: 6px; }
+  .radar-controls, .radar-estimate-form, .custom-range { padding: 10px; gap: 10px; }
+  .radar-controls .periods { gap: 0; justify-content: space-between; }
+  .periods .chip { padding-inline: 7px; min-height: 38px; }
+  .radar-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 8px; }
+  .radar-filters .select-trigger { font-size: .82rem; padding: 7px 9px; gap: 4px; }
+  .radar-estimate-form .button { font-size: .82rem; padding-inline: 5px; }
+  .radar-estimate-form .form-field { font-size: .8rem; }
+  .custom-range > * { width: 100%; }
+  .radar-views { justify-content: space-around; gap: 6px; padding-inline: 8px; }
+  .radar-views button { font-size: .85rem; min-height: 44px; }
+  .pagination { padding-inline: 10px; }
+  .panel-note { font-size: .78rem; }
+}
+@container funding-radar (max-width: 340px) {
+  .radar-actions .button { font-size: .77rem; }
+  .radar-filters .select-trigger { font-size: .77rem; }
+  .radar-controls .periods .chip { font-size: .78rem; padding-inline: 5px; }
+}
+@container funding-radar (min-width: 1181px) {
+  .history-rates :is(th, td) { padding-inline: 8px; }
+  .history-rates .asset-name { display: none; }
+}
+@container funding-radar (max-width: 1180px) {
+  .history-rates, .history-rates tbody { display: block; }
+  .history-rates thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .history-rates tr:has(td) {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0,1fr));
+    grid-template-areas: "asset asset actions actions" "long short gap apr" "longRate shortRate size net";
+    gap: 8px 12px;
+    padding: 16px;
+    border-bottom: 1px solid var(--line);
+    align-items: start;
+  }
+  .history-rates td { border: 0; padding: 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .history-rates td::before { display: block; font: 500 .75rem/1.45 var(--body-font); color: var(--muted); margin-bottom: 3px; }
+  .history-rates td:nth-child(1) { grid-area: asset; align-self: center; }
+  .history-rates td:nth-child(2) { grid-area: long; }
+  .history-rates td:nth-child(2)::before { content: "Long"; }
+  .history-rates td:nth-child(3) { grid-area: longRate; }
+  .history-rates td:nth-child(4) { grid-area: short; }
+  .history-rates td:nth-child(4)::before { content: "Short"; }
+  .history-rates td:nth-child(5) { grid-area: shortRate; }
+  .history-rates td:nth-child(6) { grid-area: gap; }
+  .history-rates td:nth-child(6)::before { content: "Funding gap"; }
+  .history-rates td:nth-child(7) { grid-area: apr; }
+  .history-rates td:nth-child(7)::before { content: "Historical APR"; }
+  .history-rates td:nth-child(8) { grid-area: net; }
+  .history-rates td:nth-child(8)::before { content: "Est. net profit"; }
+  .history-rates td:nth-child(9) { grid-area: size; }
+  .history-rates td:nth-child(9)::before { content: "Max size / leg"; }
+  .history-rates td:last-child { grid-area: actions; display: flex; gap: 8px; justify-content: end; }
+  .history-rates .radar-net-trigger { padding: 0; font-size: inherit; white-space: normal; text-align: left; }
+  .history-rates .radar-net-trigger small { display: inline-block; }
+}
+@container funding-radar (max-width: 670px) {
+  .history-rates tr:has(td) {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    grid-template-areas: "asset asset" "long short" "longRate shortRate" "gap apr" "size net" "actions actions";
+    padding: 14px;
+    gap: 9px;
+  }
+  .history-rates td:last-child { margin-top: 4px; }
+  .history-rates td:last-child button { flex: 1; min-height: 40px; }
+  .history-rates td:last-child button:last-child { color: var(--accent-hover); background: var(--accent-wash); }
+  .history-rates td:nth-child(6), .history-rates td:nth-child(7) { border-top: 1px solid var(--line); padding-top: 9px; }
+  .current-rates :is(th,td) { padding: 11px 6px; font-size: .8rem; }
+  .current-rates .asset-name { display: none; }
+}
+@container funding-radar (max-width: 480px) {
+  .current-rates :is(th,td):first-child { display: none; }
+  .current-rates :is(th,td) { font-size: .75rem; padding: 11px 4px; white-space: normal; }
+  .current-rates td:nth-child(3) { white-space: nowrap; }
+  .current-rates .rate-prefix { display: none; }
 }
 
 .pagination {
@@ -449,12 +523,41 @@
   }
   .app-topbar .app-nav { grid-row: 2; grid-column: 1 / -1; padding-block: 3px 6px; }
 }
-@media (max-width: 555px) {
-  .app-topbar .app-nav { gap: 0 12px; flex-wrap: wrap; }
-  .app-topbar .app-nav-link, .app-topbar .app-nav summary { min-height: 34px; }
-  .app-topbar .app-nav > .header-dropdown { padding-inline-start: 9px; margin-inline-start: 0; }
-  .app-topbar .app-nav-link, .app-topbar .app-nav summary { font-size: .83rem; }
-  .app-topbar .app-nav summary { gap: 5px; }
+.app-title > .button { flex-shrink: 0; white-space: nowrap; }
+.nav-short { display: none; }
+.with-app-nav > .header-dropdown summary { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (max-width: 640px) {
+  .app-topbar .app-nav { gap: 0; justify-content: space-between; padding: 0; }
+  .app-topbar .app-nav > .header-dropdown { padding: 0; margin: 0; }
+  .app-topbar .app-nav > .header-dropdown::before, .nav-full { display: none; }
+  .nav-short { display: inline; }
+  .app-topbar .app-nav-link, .app-topbar .app-nav summary { font-size: clamp(.77rem, 3.5vw, .92rem); min-height: 44px; }
+  .app-topbar .app-nav summary { gap: 6px; }
+  .app-shell { padding-block: 25px 36px; }
+  .app-title { gap: 14px; margin-bottom: 18px; }
+  .app-title h1 { font-size: clamp(1.95rem, 8vw, 2.4rem); }
+  .app-title p { font-size: .9rem; }
+  .app-title .button, .positions-access .button { width: 100%; }
+  .app-footer-inner nav { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .app-footer-inner nav a { padding-block: 6px; }
+  .positions-views, .position-wind-down, .position-actions { width: 100%; flex-wrap: wrap; }
+  .position-wind-down .button, .position-actions > .button { flex: 1 0 auto; }
+  .review-metrics > div, .order-quote dl div, .position-leg-head { flex-wrap: wrap; }
+  .review-metrics dd, .order-quote dd { margin-left: auto; white-space: normal; overflow-wrap: anywhere; }
+  .trade-leg, .position-card, .connection-form, .venue-connection { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .connection-form .button { width: 100%; }
+}
+@media (max-width: 1020px) {
+  .terminal-layout input:not([type=checkbox],[type=radio]), .select-search input, .app-dialog input { font-size: 16px; }
+  .select-option { min-height: 44px; }
+  .app-dialog { max-width: calc(100% - 24px); overflow: auto; overscroll-behavior: contain; }
+  .app-dialog header h2 { font-size: 1.14rem; overflow-wrap: anywhere; }
+  .app-dialog header .button { flex-shrink: 0; }
+}
+@media (max-width: 420px) {
+  .app-dialog .radar-fee-inputs { grid-template-columns: minmax(0,1fr); }
+  .trade-parameters .form-field { font-size: .82rem; }
+  .trade-leg { padding: 12px; }
 }
 
 .radar-estimate-form {

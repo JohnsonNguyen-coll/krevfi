@@ -88,3 +88,18 @@
   .maker-rewards { grid-template-columns: minmax(0,1fr); }
   .maker-form .form-field:nth-child(-n+2) { grid-column: 1 / -1; }
 }
+
+.maker-layout > * { min-width: 0; container-type: inline-size; }
+@container (max-width: 450px) {
+  .maker-depth { grid-template-columns: minmax(0, 1fr); }
+  .maker-depth > div + div { border-left: 0; border-top: 1px solid var(--line); }
+  .maker-section-head { flex-wrap: wrap; gap: 6px 12px; }
+  .maker-book-metrics { padding-inline: 14px; }
+  .maker-ladder > div { flex-wrap: wrap; }
+  .maker-input input { padding-left: 7px; padding-right: 2.6rem; }
+  .maker-input small { right: 7px; }
+  .maker-switches strong { font-size: .9rem; }
+}
+@container (max-width: 335px) {
+  .maker-form, .maker-advanced > div { grid-template-columns: minmax(0, 1fr); }
+}

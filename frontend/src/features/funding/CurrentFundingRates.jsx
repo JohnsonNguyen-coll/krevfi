@@ -8,8 +8,8 @@ export function CurrentFundingRates({ result, error, asset, venue, marketCatalog
     <p className="table-meta">{result?.checkedAt
       ? 'Last snapshot ' + new Date(result.checkedAt).toLocaleTimeString()
       : 'Current funding'} · Snapshot refresh every 30 seconds</p>
-    {rates.length > 0 ? <div className="table-scroll"><table className="radar-table">
-      <thead><tr><th>Asset</th><th>Venue</th><th>Funding rate</th><th>Rate period</th><th>Feed</th></tr></thead>
+    {rates.length > 0 ? <div className="table-scroll"><table className="radar-table current-rates">
+      <thead><tr><th>Asset</th><th>Venue</th><th>Funding rate</th><th><span className="rate-prefix">Rate </span>Period</th><th>Feed</th></tr></thead>
       <tbody>{rates.map(row => <tr key={row.venue}>
         <td><Asset id={asset} data={marketCatalog.get(asset)} full /></td>
         <td><Venue id={row.venue} /></td>
