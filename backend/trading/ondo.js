@@ -107,17 +107,25 @@ export function ondoAdapter() {
   }
 
   async function submit(connection, leg, reduceOnly, id) {
-    await request('/v1/perps/orders', {}, connection, {
+    const receipt = await request('/v1/perps/orders', {}, connection, {
       side: leg.side, price: leg.limit, size: leg.quantity, market: leg.symbol,
       clientOrderId: id, type: 'limit', timeInForce: 'IOC', reduceOnly,
     });
+    const confirmed = order => {
+      if (order?.clientOrderId !== id || order.market !== leg.symbol ||
+          (order.side && order.side !== leg.side) || (receipt?.orderId != null && order.orderId !== receipt.orderId) ||
+          !['canceled', 'fullyfilled'].includes(order.status) || order.filledSize == null) return;
+      const filled = dec(order.filledSize);
+      if (filled.isFinite() && filled.gte(0) && filled.lte(leg.quantity) &&
+          (order.status !== 'fullyfilled' || filled.eq(leg.quantity))) return { size: filled.toFixed(), id: order.orderId };
+    };
+    const immediate = confirmed(receipt);
+    if (immediate) return immediate;
     for (let attempt = 0; attempt < 4; attempt++) {
       if (attempt) await new Promise(resolveDelay => setTimeout(resolveDelay, 350));
       const order = await request('/v1/perps/orders/client:' + id, {}, connection).catch(() => undefined);
-      if (order?.clientOrderId !== id || order.market !== leg.symbol || !['canceled', 'fullyfilled'].includes(order.status)) continue;
-      const filled = dec(order.filledSize);
-      if (filled.isFinite() && filled.gte(0) && filled.lte(leg.quantity)) return { size: filled.toFixed(), id: order.orderId };
-      break;
+      const result = confirmed(order);
+      if (result) return result;
     }
     throw new Error('Ondo IOC fill needs reconciliation.');
   }

@@ -60,6 +60,17 @@ export function checkDecibelPermission(result, signer) {
     throw new ConnectionError('The Decibel trading delegation has expired. Renew it in Decibel API settings.', 'decibel_expired');
 }
 
+// History may include a placement event before the terminal event for the same client ID.
+export function decibelFill(history, q) {
+  const row = history.items.find(r => r.client_order_id === q.id && addressKey(r.market) === q.marketId &&
+    ['FILLED', 'CANCELLED'].includes(r.status?.toUpperCase()));
+  if (row?.orig_size == null || !dec(row.orig_size).eq(q.quantity)) return;
+  if (row.status.toUpperCase() === 'FILLED') return { size: q.quantity, id: row.order_id };
+  if (row.size_delta == null) return;
+  const canceled = dec(row.size_delta);
+  if (canceled.gte(0) && canceled.lte(q.quantity)) return { size: dec(q.quantity).minus(canceled).toFixed(), id: row.order_id };
+}
+
 export function decibelAdapter(token) {
   const aptos = new Aptos(new AptosConfig({ network: Network.MAINNET, clientConfig: { API_KEY: token } }));
   const read = (route, query) => requestJson('https://api.mainnet.aptoslabs.com', '/decibel/api/v1/' + route, query, {
@@ -186,18 +197,8 @@ export function decibelAdapter(token) {
 
     for (let attempt = 0; attempt < 4; attempt++) {
       const history = await read('order_history', { account, market: leg.marketId, asset_type: 'perp', limit: 30 });
-      const order = history.items?.find(row => row.client_order_id === id && addressKey(row.market) === leg.marketId);
-      const status = order?.status?.toUpperCase();
-      if (status === 'FILLED' && order.orig_size != null && dec(order.orig_size).eq(leg.quantity)) {
-        return { size: leg.quantity, id: order.order_id };
-      }
-      if (status === 'CANCELLED' && order.size_delta != null && order.orig_size != null) {
-        const original = dec(order.orig_size);
-        const canceled = dec(order.size_delta);
-        if (original.eq(leg.quantity) && canceled.gte(0) && canceled.lte(original)) {
-          return { size: original.minus(canceled).toFixed(), id: order.order_id };
-        }
-      }
+      const result = decibelFill(history, { ...leg, id });
+      if (result) return result;
       await new Promise(resolveDelay => setTimeout(resolveDelay, 400));
     }
     throw new Error('Decibel IOC fill needs reconciliation.');
@@ -216,10 +217,7 @@ export function decibelAdapter(token) {
   const cancelQuote = (c, q) => write(c, 'cancel_client_order_to_subaccount', [c.account, q.id, q.marketId]);
   async function settledQuote(c, q) {
     const history = await read('order_history', { account: c.account, market: q.marketId, asset_type: 'perp', limit: 100 });
-    const row = history.items.find(r => r.client_order_id === q.id && addressKey(r.market) === q.marketId);
-    if (!row || !dec(row.orig_size).eq(q.quantity)) return;
-    if (row.status.toUpperCase() === 'FILLED') return q.quantity;
-    if (row.status.toUpperCase() === 'CANCELLED') return dec(q.quantity).minus(row.size_delta).toFixed();
+    return decibelFill(history, q)?.size;
   }
 
   return { subaccounts, validate, market, accountState, submit, makerState: accountState, postQuote, cancelQuote, settledQuote };

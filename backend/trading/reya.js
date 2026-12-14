@@ -174,7 +174,7 @@ export function reyaAdapter() {
   }
   async function settledQuote(c, q) {
     const history = await wallet(ownerAddress(c), 'orderHistory', { accountId: accountNumber(c), limit: 100 });
-    const row = history.data.find(r => r.clientOrderId === clientTag(q) && r.symbol === q.symbol && r.accountId === accountNumber(c));
+    const row = history.data.find(r => r.clientOrderId === clientTag(q) && (!q.receipt || r.orderId === q.receipt) && r.symbol === q.symbol && r.accountId === accountNumber(c));
     if (['FILLED', 'CANCELLED'].includes(row?.status)) return row.cumQty ?? (row.fillCount === 0 ? '0' : undefined);
   }
 

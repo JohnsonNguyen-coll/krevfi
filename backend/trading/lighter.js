@@ -115,7 +115,7 @@ export function lighterAdapter(network, env, root, runSigner = invokeSigner) {
     };
   }
 
-  async function accountState(connection, contract) {
+  async function positionState(connection, contract) {
     const account = await readAccount(Number(connection.accountIndex));
     const position = account.positions.find(row => row.market_id === contract.marketId);
     if (position && ![-1, 1].includes(position.sign) && !dec(position.position).isZero()) throw new Error('Lighter returned an invalid position.');
@@ -180,7 +180,8 @@ export function lighterAdapter(network, env, root, runSigner = invokeSigner) {
     if (!Number.isSafeInteger(nonce) || nonce < 0) throw new Error('Missing nonce.');
     const signed = await signer(c, 'cancel', { market: q.marketId, index: row.order_index, nonce });
     const body = new URLSearchParams({ tx_type: signed.txType, tx_info: signed.txInfo });
-    await requestJson(host, '/api/v1/sendTx', {}, { method: 'POST', body });
+    const canceled = await requestJson(host, '/api/v1/sendTx', {}, { method: 'POST', body });
+    if (canceled.code !== 200 || !canceled.tx_hash) throw new Error('Lighter cancel needs reconciliation.');
   }
   async function settledQuote(c, q) {
     const row = await lookup(c, q, false);
@@ -188,20 +189,19 @@ export function lighterAdapter(network, env, root, runSigner = invokeSigner) {
   }
 
   async function makerState(c, market, inspect = false) {
-    if (!inspect) return accountState(c, market);
     const index = Number(c.accountIndex);
     const [state, active] = await Promise.all([
-      accountState(c, market),
+      positionState(c, market),
       signer(c, 'token').then(({ token }) => get('accountActiveOrders', {
         account_index: index, market_id: market.marketId,
       }, token)),
     ]);
     const working = active.orders;
-    if (active.code !== 200 || !Array.isArray(working) || working.some(r => r.owner_account_index !== index)) {
+    if (active.code !== 200 || !Array.isArray(working) || working.some(r => r.owner_account_index !== index || r.market_index !== market.marketId)) {
       throw new Error('Lighter open orders are unavailable.');
     }
-    return { ...state, working };
+    return { ...state, openOrders: state.openOrders || working.length > 0, ...(inspect && { working }) };
   }
 
-  return { validate, market, accountState, submit, makerState, postQuote, cancelQuote, settledQuote };
+  return { validate, market, accountState: makerState, submit, makerState, postQuote, cancelQuote, settledQuote };
 }

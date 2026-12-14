@@ -130,7 +130,7 @@ export function arcusAdapter(network, read = requestJson) {
     const params = accountParams(connection);
     for (let attempt = 0; attempt < 4; attempt++) {
       const order = await get('order/' + encodeURIComponent(placed.orderId), params).catch(() => null);
-      if (order?.clientId === id && terminal.has(order.status)) {
+      if (order?.clientId === id && (!order.orderId || order.orderId === placed.orderId) && terminal.has(order.status)) {
         const size = dec(order.filledSize);
         if (size.isFinite() && size.gte(0) && size.lte(leg.quantity)) {
           return { id: placed.orderId, size: size.toFixed(), price: order.avgFillPrice, rejected: order.status === 'REJECTED' };
@@ -164,7 +164,7 @@ export function arcusAdapter(network, read = requestJson) {
     const params = accountParams(c);
     const row = q.receipt ? await get('order/' + encodeURIComponent(q.receipt), params)
       : (await get('orders', { ...params, market: q.symbol, limit: 100 })).orders.find(r => r.clientId === q.id);
-    if (row?.clientId === q.id && terminal.has(row.status)) return row.filledSize;
+    if (row?.clientId === q.id && (!q.receipt || !row.orderId || row.orderId === q.receipt) && terminal.has(row.status)) return row.filledSize;
   }
 
   return { validate, market, accountState, submit, makerState: accountState, postQuote, cancelQuote, settledQuote };

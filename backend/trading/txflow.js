@@ -122,7 +122,7 @@ export function txFlowAdapter(network, read = requestJson) {
 
   async function sendAction(c, action) {
     const reply = await post('/exchange', await signTxFlowOrder(c.agentKey, network, action, Date.now()));
-    if (reply?.status !== 'ok' || reply.code !== 0) throw new Error('Unconfirmed TxFlow request.');
+    if (reply?.status !== 'ok' || reply.code !== 0 || (action.type === 'order' && reply.data?.type !== 'PlaceOrder')) throw new Error('Unconfirmed TxFlow request.');
   }
   const postQuote = (c, q) => sendAction(c, {
     type: 'order', grouping: 'na', orders: [{ a: q.marketId, b: q.side === 'buy', p: q.price, s: q.quantity,
